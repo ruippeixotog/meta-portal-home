@@ -1,0 +1,45 @@
+# Meta Portal personal dashboard
+
+A widget dashboard for the Facebook (Meta) Portal. It brings together Home Assistant, Google Calendar and stock prices, and its background follows the sun through the day. The layout is a YAML file, and the widgets are native.
+
+![The dashboard with the Miramar background at sunset](docs/images/miramar-sunset.jpg)
+
+- **Home Assistant:** lights, switches, sensors, thermostats, media players, weather, scenes and scripts, and Octopus Energy prices
+- **Google Calendar:** today, the next seven days, or a week in columns
+- **Stocks:** prices and charts, with no account
+- **Backgrounds:** Miramar and London, drawn for every part of the day, or a plain one
+- **Signing in** happens on the device, and the layout reloads without a rebuild
+
+## Quick start
+
+You need JDK 17 or later, the Android SDK (platform 35 and build tools 35), and a Portal with ADB turned on. Name the SDK's folder in `local.properties` (`sdk.dir=…`), then:
+
+```sh
+./gradlew :app:assembleRelease
+adb install -r app/build/outputs/apk/release/app-release.apk
+adb shell am start -n net.ruippeixotog.metaportaldash/.MainActivity
+```
+
+The app starts with sample data. The **[user guide](docs/guide.md)** covers writing your own layout, connecting Home Assistant and Google Calendar, and creating a background.
+
+## Project structure
+
+| Folder | What it holds |
+| --- | --- |
+| `core/` | The YAML format and its checks, sign-in, and the data sources. Plain Kotlin, without Android |
+| `app/` | The Portal app, in Jetpack Compose |
+| `config/` | The sample layout, packaged with the app |
+| `docs/` | The user guide |
+| `private/` | Your own layouts. Ignored by Git |
+
+```sh
+./gradlew :core:test
+```
+
+## Other devices
+
+`core/` turns YAML into a `DashboardConfig` and knows nothing about drawing. The Portal app draws that at run time. An ESP32 would need a generator that turns the same `DashboardConfig` into an ESPHome configuration, with simpler widgets. That does not exist yet.
+
+## Licence
+
+[MIT](LICENSE). The typeface is [Figtree](https://github.com/erikdkennedy/figtree), under the SIL Open Font License, included in `app/src/main/assets/figtree-OFL.txt`.

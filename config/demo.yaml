@@ -1,0 +1,41 @@
+# Sample data on every widget. Nothing is contacted.
+demo: true
+theme: auto
+
+sources:
+  home: {type: homeassistant, name: Home, url: "http://homeassistant.local:8123"}
+  calendar: {type: google_calendar}
+  markets: {type: stocks}
+
+pages:
+  - title: Home
+    grid: {columns: 12, rows: 8}
+    widgets:
+      - {type: clock, at: [0, 0], size: [5, 3]}
+      - {type: weather, source: home, entity: weather.home, at: [0, 3], size: [5, 5]}
+      - {type: calendar, source: calendar, view: today, at: [5, 0], size: [4, 5]}
+      - {type: light, source: home, entity: light.living_room, name: Living room, at: [9, 0], size: [3, 3]}
+      - {type: switch, source: home, entity: switch.desk, name: Desk, icon: desk, power: sensor.desk_power, at: [9, 3], size: [3, 2]}
+      - {type: sensors, source: home, title: Living room, at: [5, 5], size: [4, 3], items: [{entity: sensor.living_temperature, name: Temperature}, {entity: sensor.living_humidity, name: Humidity}]}
+      - {type: media, source: home, entity: media_player.tv, name: TV, at: [9, 5], size: [3, 3]}
+
+  - title: Rooms
+    widgets:
+      - {type: light, source: home, entity: light.sofa, name: Sofa, at: [0, 0], size: [3, 4]}
+      - {type: light, source: home, entity: light.dining, name: Dining, at: [3, 0], size: [3, 4]}
+      - {type: light, source: home, entity: light.bedroom, name: Bedroom, at: [0, 4], size: [3, 4]}
+      - {type: climate, source: home, entity: climate.living, name: Living room, at: [6, 0], size: [3, 4]}
+      - {type: sensors, source: home, title: Bedroom, at: [3, 4], size: [6, 4], items: [{entity: sensor.bed_temperature, name: Temperature}, {entity: sensor.bed_humidity, name: Humidity}, {entity: binary_sensor.window, name: Window}]}
+      - {type: switch, source: home, entity: switch.pc, name: Gaming PC, icon: computer, at: [9, 0], size: [3, 2]}
+      - {type: switch, source: home, entity: switch.heater, name: Heater, icon: heater, at: [9, 2], size: [3, 2]}
+      - {type: action, source: home, entity: scene.film, name: Film night, icon: movie, at: [9, 4], size: [3, 2]}
+      - {type: action, source: home, entity: script.night, name: Good night, icon: night, at: [9, 6], size: [3, 2]}
+
+  - title: Week
+    widgets:
+      - {type: calendar, source: calendar, view: week, at: [0, 0], size: [12, 8]}
+
+  - title: Money
+    widgets:
+      - {type: stocks, source: markets, at: [0, 0], size: [5, 8], symbols: [{symbol: VWRL.L, name: All-World ETF}, {symbol: AAPL, name: Apple}, {symbol: EDP.LS, name: EDP}, {symbol: VWCE.DE, name: All-World Acc}, {symbol: MSFT, name: Microsoft}]}
+      - {type: energy_rates, source: home, today: event.rates_today, tomorrow: event.rates_tomorrow, at: [5, 0], size: [7, 8]}

@@ -1,0 +1,24 @@
+# Build output
+build/
+.gradle/
+.kotlin/
+*.apk
+*.aab
+
+# This computer
+local.properties
+.idea/
+*.iml
+.DS_Store
+.claude/
+
+# Signing keys
+*.jks
+*.keystore
+
+# Your own layouts, which can hold a Google client secret and home addresses
+private/
+client_secret*.json
+
+# Test screenshots
+shots/

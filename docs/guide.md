@@ -1,0 +1,347 @@
+# User guide
+
+- [What you need](#what-you-need)
+- [Install the app](#install-the-app)
+- [Send your layout](#send-your-layout)
+- [Layout reference](#layout-reference): [top level](#top-level), [sources](#sources), [pages](#pages-and-the-grid), [widgets](#widgets), [icons](#icons)
+- [Connect Home Assistant](#connect-home-assistant)
+- [Connect Google Calendar](#connect-google-calendar)
+- [Stocks](#stocks)
+- [Settings on the device](#settings-on-the-device)
+- [Themes and the time of day](#themes-and-the-time-of-day)
+- [Create a background](#create-a-background)
+- [Add a widget or a data source](#add-a-widget-or-a-data-source)
+- [Troubleshooting](#troubleshooting)
+
+## What you need
+
+| For | You need |
+| --- | --- |
+| The device | A Facebook (Meta) Portal running Android 9 or later. The layout is designed for the 1280 × 800 screens of the 10-inch Portal and the Portal Mini |
+| Installing | A USB cable, `adb`, and ADB turned on in the Portal's settings. Meta explains how in [Portal development](https://developers.meta.com/horizon/documentation/android-apps/portal-development/) |
+| Building | JDK 17 or later, and the Android SDK with platform 35 and build tools 35 |
+| Home Assistant (optional) | A server the Portal can reach, and a user to sign in with |
+| Google Calendar (optional) | A Google Cloud project with an OAuth client. It is free and takes a few minutes. See [Connect Google Calendar](#connect-google-calendar) |
+| Stocks (optional) | Nothing. Prices need no account |
+
+## Install the app
+
+1. Create `local.properties` in the project's folder, with the location of your Android SDK:
+
+   ```properties
+   sdk.dir=/path/to/android-sdk
+   ```
+
+2. Build the app:
+
+   ```sh
+   ./gradlew :app:assembleRelease
+   ```
+
+3. Connect the Portal over USB, accept the prompt on its screen, and install:
+
+   ```sh
+   adb install -r app/build/outputs/apk/release/app-release.apk
+   ```
+
+4. Open **Dashboard** on the Portal, or start it from the computer:
+
+   ```sh
+   adb shell am start -n net.ruippeixotog.metaportaldash/.MainActivity
+   ```
+
+The app starts with sample data on every widget, so you can look around before connecting anything.
+
+The release build is signed with your computer's Android debug key. To update from another computer, use the same key, or uninstall the app first. Uninstalling removes the sign-ins and the layout.
+
+## Send your layout
+
+The layout is one YAML file. Copy [config/demo.yaml](../config/demo.yaml) to `private/home.yaml`, delete the `demo: true` line, and edit it. Git ignores the `private/` folder, which matters because the layout can hold a Google client secret.
+
+**Over USB.** Open the app once first, so that its folder exists:
+
+```sh
+adb push private/home.yaml /sdcard/Android/data/net.ruippeixotog.metaportaldash/files/dashboard.yaml
+```
+
+**From an address.** Enter it in **Settings → Layout address**. The file is read again every minute. The address must be reachable from the Portal without signing in, so keep it on your own network if the file holds a secret.
+
+The address wins when both are set. The screen follows a change by itself, with no restart or rebuild. If the file has a mistake, the last good layout stays and the problem is shown at the bottom left.
+
+## Layout reference
+
+A complete example:
+
+```yaml
+theme: auto
+background: miramar
+idle: {after: 5, night_from: "22:30", night_to: "07:00"}
+
+sources:
+  home: {type: homeassistant, name: Home, url: "http://192.168.1.10:8123"}
+  calendar: {type: google_calendar, client_id: "…", client_secret: "…"}
+  markets: {type: stocks}
+
+pages:
+  - title: Home
+    widgets:
+      - {type: clock, at: [0, 0], size: [5, 3]}
+      - {type: weather, source: home, entity: weather.home, at: [0, 3], size: [5, 5]}
+      - {type: calendar, source: calendar, view: agenda, at: [5, 0], size: [4, 5]}
+      - {type: light, source: home, entity: light.bedroom, name: Bedroom, at: [9, 0], size: [3, 4]}
+      - {type: switch, source: home, entity: switch.heater, name: Heater, icon: heater, power: sensor.heater_power, at: [9, 4], size: [3, 2]}
+      - type: sensors
+        source: home
+        title: Bedroom
+        at: [5, 5]
+        size: [4, 3]
+        items:
+          - {entity: sensor.bedroom_temperature, name: Temperature}
+          - {entity: sensor.bedroom_humidity, name: Humidity}
+      - {type: stocks, source: markets, at: [9, 6], size: [3, 2], symbols: [{symbol: VWRL.L, name: VWRL}, {symbol: META}]}
+
+  - title: Week
+    widgets:
+      - {type: calendar, source: calendar, view: week, at: [0, 0], size: [12, 8]}
+```
+
+Unknown keys are reported as mistakes, which catches typing errors.
+
+### Top level
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `theme` | `auto` | `auto` follows the sun. `light` and `dark` keep one look |
+| `background` | `miramar` | `miramar`, `london` or `plain`. A choice made in Settings on the device wins |
+| `idle` | See below | The idle clock and night dimming |
+| `demo` | `false` | `true` shows sample data everywhere and connects to nothing |
+| `sources` | None | Where the data comes from, each under a name of your choice |
+| `pages` | Required | The tabs, in order. At least one |
+
+`idle` takes these keys:
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `after` | `5` | Minutes without a touch until the idle clock. `0` turns it off |
+| `night_from`, `night_to` | `"22:30"`, `"07:00"` | When the idle clock is dimmed and amber. Keep the quotes |
+
+### Sources
+
+Widgets refer to a source by the name you give it. You can have several of the same type, such as two homes.
+
+| `type` | Keys |
+| --- | --- |
+| `homeassistant` | `url` (required), the address without a path, such as `http://192.168.1.10:8123`. `name`, shown on the sign-in cards |
+| `google_calendar` | `client_id` and `client_secret`, from [Google Cloud](#connect-google-calendar). `name` |
+| `stocks` | `name` |
+
+### Pages and the grid
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `title` | Required | The name of the tab |
+| `grid` | `{columns: 12, rows: 8}` | The page's grid, from 1 to 24 each way |
+| `widgets` | Required | The widgets on the page |
+
+Every widget has a place on the grid:
+
+- `at: [column, row]` is its top left cell, counted from 0.
+- `size: [columns, rows]` is how many cells it covers.
+
+Widgets must fit on the grid and cannot overlap. For a scenic background, a clock of `[5, 3]` at `[0, 0]` leaves the landmark in view.
+
+### Widgets
+
+All of them need `at` and `size`, and all but the clock need `source`. Where `name` is optional, Home Assistant's own name is used.
+
+| `type` | Shows | Keys |
+| --- | --- | --- |
+| `clock` | The time and date | None |
+| `weather` | The weather now, by the hour and by the day | `entity` (required), `name` |
+| `light` | A light. Drag up or down to dim, press the bulb to switch, press the tile for warmth and colour | `entity` (required), `name` |
+| `switch` | Anything that turns on and off, such as a `switch`, `input_boolean` or `fan` | `entity` (required), `name`, `icon`, `power` (a power sensor shown under the name) |
+| `sensors` | One or more `sensor` or `binary_sensor` readings, with the last day's history if there is room | `title` (required), `items` (required, each with `entity` and an optional `name`) |
+| `climate` | A thermostat, with its target temperature | `entity` (required), `name` |
+| `media` | A TV or speaker | `entity` (required), `name` |
+| `action` | A button that runs a scene, script or button | `entity` (required), `name`, `icon` |
+| `energy_rates` | Half-hourly electricity prices, with the cheapest two hours | `today` (required) and `tomorrow`, the day-rates `event` entities of the Octopus Energy integration. `title` (`Electricity` by default) |
+| `calendar` | Google Calendar events | `view`, `calendars`. See below |
+| `stocks` | Prices and the day's change | `symbols` (required, each with `symbol` and an optional `name`), `title` (`Markets` by default) |
+
+`calendar` has three views: `today` (the default), `agenda` for the next seven days in one list, and `week` for a column per day, which suits a whole page. `calendars` narrows one widget to some calendars, by their exact names. They must also be turned on in **Settings → Calendars**.
+
+![A page of lights, sensors, a thermostat, switches and actions, with sample data](images/rooms.jpg)
+
+Press a widget to see its details. The clock and `action` buttons have none.
+
+### Icons
+
+`switch` and `action` accept: `desk`, `computer`, `heater`, `water`, `movie`, `night`, `morning`, `fan`, `coffee`, `tree`, `tv`, `plug`, `vacuum`, `home`, `away`.
+
+## Connect Home Assistant
+
+1. Add a `homeassistant` source with the server's address. Use the address on your local network if the Portal is at home, since it keeps working when the internet is down.
+2. Find the entity names in Home Assistant, under **Settings → Devices & services → Entities**, and use them in your widgets.
+3. Press **Sign in** on any of the source's widgets and enter your username and password. If the user has two-factor sign-in, the code is asked for next.
+
+The password goes only to Home Assistant and is not kept. The app stores a token, encrypted with a key held by the device. You can remove the access from your profile in Home Assistant.
+
+Consider a separate, non-administrator user for the dashboard, as anyone near it can use it.
+
+`https` needs a certificate that Android trusts, such as one from Let's Encrypt. A self-signed certificate is refused.
+
+## Connect Google Calendar
+
+Google requires every app to be registered, so each person who builds this app needs a client of their own.
+
+### 1. Create the project
+
+The simplest way is [Personal mode](https://console.cloud.google.com/auth/overview/personal), which works only for the account that creates it. Sign in with the account whose calendar you want, create a project, and pick **Desktop app** when asked for the application type.
+
+If you use an existing project whose audience is **External**, publish it to **In production** under **Audience**. While it is in **Testing**, sign-ins expire after seven days.
+
+### 2. Turn on the Calendar API
+
+Open the [Google Calendar API](https://console.cloud.google.com/apis/library/calendar-json.googleapis.com), check that your project is selected at the top, and press **Enable**.
+
+### 3. Create the client
+
+Under [Clients](https://console.cloud.google.com/auth/clients), create a client. Its type decides how you sign in:
+
+| Client type | Sign-in |
+| --- | --- |
+| **TVs and Limited Input devices** (recommended) | The Portal shows a QR code and a short code, and you finish on your phone. Google's documentation leaves Calendar out of what this type can access, but it worked when tested in December 2026 |
+| **Desktop app** | Opens Google's page in the Portal's browser. Use this if the first type is refused |
+
+Save the client ID and secret when they are shown, since Google shows the secret only once.
+
+### 4. Add it to the layout
+
+```yaml
+sources:
+  calendar: {type: google_calendar, client_id: "….apps.googleusercontent.com", client_secret: "…"}
+```
+
+Send the layout, press the **Google Calendar** card and follow the screen. The app asks only to read your calendars.
+
+### 5. Choose the calendars
+
+Press the sliders icon on the calendar widget, or open **Settings → Calendars**. The list starts with the calendars ticked in Google Calendar, and your choices apply to this device only. Birthdays are listed separately, although Google keeps them in the main calendar.
+
+Events are read every 30 seconds. Invitations you declined are left out.
+
+## Stocks
+
+Symbols are those of [Yahoo Finance](https://finance.yahoo.com). Outside the United States they end with the exchange:
+
+| Exchange | Example |
+| --- | --- |
+| United States | `META` |
+| London | `VWRL.L` |
+| Amsterdam | `VWRL.AS` |
+| Frankfurt (Xetra) | `VWCE.DE` |
+| Lisbon | `EDP.LS` |
+
+Prices are read every minute and can be delayed by the exchange. London prices given in pence are shown in pounds. The service is unofficial and could change without notice.
+
+## Settings on the device
+
+Press the gear at the bottom right.
+
+![The settings screen](images/settings.jpg)
+
+| Setting | What it does |
+| --- | --- |
+| Sources | The state of each source, with **Sign in**, **Sign out** and **Calendars** |
+| Size | Makes everything smaller or larger. The Portal Mini starts on **Large** |
+| Background | Overrides the layout's `background` on this device |
+| Time of day | Shows the background at another time for two minutes |
+| Layout address | Where to read the layout from. Leave it empty to use the file sent over USB |
+
+These choices, the sign-ins and the calendars you picked stay on the device and are not written to the YAML file.
+
+## Themes and the time of day
+
+With `theme: auto`, the sun's height decides the look: sunrise, day, golden hour, sunset, dusk and night, with a short dawn. Colours blend from one to the next. Text and cards turn dark shortly before sunset, and light around sunrise.
+
+The house's location comes from the **Home** zone of the first Home Assistant source, and the sun's position is worked out on the device. Until the location is known, the screen is light from 08:00 to 18:00.
+
+| Miramar at sunset | London by day |
+| --- | --- |
+| ![The Senhor da Pedra chapel on the beach at sunset](images/miramar-sunset.jpg) | ![The Elizabeth Tower and Westminster Bridge by day](images/london-day.jpg) |
+
+## Create a background
+
+This needs a little Kotlin and a rebuild. The files are in `app/src/main/kotlin/net/ruippeixotog/metaportaldash/ui/`, except for `Config.kt`, which is in `core/`.
+
+**1. Name it.** Add an entry to `Background` in [Config.kt](../core/src/main/kotlin/net/ruippeixotog/metaportaldash/core/Config.kt). The text in `@SerialName` is what people write in the YAML:
+
+```kotlin
+@SerialName("porto") PORTO,
+```
+
+**2. Draw it.** Create `Porto.kt`. A background is a function from the sun and a width in pixels to a picture. [Sketch.kt](../app/src/main/kotlin/net/ruippeixotog/metaportaldash/ui/Sketch.kt) has the parts that scenes share:
+
+- `Phases` holds the colours for seven times of day and blends between them.
+- `Shades` is one set of colours. `sky`, `glow`, `glint`, `lamp` and `stars` are used by the shared parts, and `tones` are your scene's own.
+- `Sketch` has tools for drawing: `sky`, `glow`, `fill`, `line`, `rect` and `shine`.
+
+```kotlin
+// Tones: hills, river.
+private val PHASES = Phases(
+    night = Shades(listOf(0xFF0A1120, 0xFF122038, 0xFF22384F), 0x305A7C9C, 0xFFB9CBE0, 1f, 1f, listOf(0xFF1B2430, 0xFF16283A)),
+    dawn = Shades(…), sunrise = Shades(…), day = Shades(…),
+    golden = Shades(…), sunset = Shades(…), dusk = Shades(…),
+)
+
+fun porto(sun: Sun, width: Int): Bitmap = draw(width) { Porto(it, PHASES.at(sun), sun).draw() }
+
+private class Porto(canvas: Canvas, s: Shades, sun: Sun) : Sketch(canvas, s, sun) {
+    fun draw() {
+        sky(horizon = 260f)
+        fill(below { x -> 230f + 20 * sin(x / 140f) }, s.tones[0].toInt())
+        rect(0f, 300f, W, H, s.tones[1].toInt())
+    }
+}
+```
+
+**3. List it.** Add a line to `Background.scene` in [Backdrop.kt](../app/src/main/kotlin/net/ruippeixotog/metaportaldash/ui/Backdrop.kt). The build fails until you do:
+
+```kotlin
+Background.PORTO -> Scene("Porto", ::porto)
+```
+
+The settings entry, its preview, and the changes through the day follow from that line. Use **Settings → Time of day** to check each phase.
+
+What makes a scene work behind the widgets:
+
+- A scene is 1280 × 800, whatever the size of the picture.
+- With a clock at the top left, the gap around `x` 410–540 and `y` 0–290 is not covered. Put the landmark there. Everything else is seen faintly through the cards.
+- `night`, `dawn`, `sunset` and `dusk` have light text over them, so keep them dark. `sunrise`, `day` and `golden` have dark text, so keep them light.
+- Keep what lies behind the date, around `x` 30–340 and `y` 230–260, quiet.
+- `random` always starts from the same number, so a scene looks the same each time it is drawn.
+
+A photo works too: skip `Phases`, and have your function return a scaled bitmap chosen by `sun.height`, `sun.rising` and `sun.dark`. Use one you have the right to share.
+
+The colours of cards and text are the two palettes in [Theme.kt](../app/src/main/kotlin/net/ruippeixotog/metaportaldash/ui/Theme.kt), shared by all backgrounds.
+
+## Add a widget or a data source
+
+`core/` holds the YAML format and the data sources, and knows nothing about drawing. `app/` draws them.
+
+- **A widget:** add a class to `WidgetConfig` in `Config.kt`, listing the Home Assistant entities it follows, and draw it in `Widgets.kt`. For a detail view, add an entry to `Detail` in `Model.kt` and draw it in `Details.kt`.
+- **A source:** add a class to `SourceConfig` in `Config.kt`, and start it in `Engine.kt`. Give it sample data in `Demo.kt`, so that it works with `demo: true`.
+
+Run the tests with `./gradlew :core:test`. They also check the complete examples in this guide.
+
+## Troubleshooting
+
+| Problem | What to check |
+| --- | --- |
+| "Layout not updated" at the bottom left | The message names the line or widget. The last good layout stays until the file is corrected |
+| `adb push` says the folder doesn't exist | Open the app once, then try again |
+| "Can’t be reached, trying again" | Open the Home Assistant address in the Portal's own browser. A name that only works over a VPN won't work unless the Portal is on it |
+| A widget shows `—` | The entity's name is wrong, or it is unavailable in Home Assistant |
+| Google sign-in works but no events appear | The Calendar API may not be enabled in the client's project, or no calendar is turned on in **Settings → Calendars** |
+| Google asks for a sign-in every week | The project is still in **Testing**. Publish it to **In production** |
+| The sunrise and sunset times are wrong | Check the location of the **Home** zone in Home Assistant, and the Portal's time zone |

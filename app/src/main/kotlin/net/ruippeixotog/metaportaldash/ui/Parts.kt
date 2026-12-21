@@ -1,0 +1,179 @@
+package net.ruippeixotog.metaportaldash.ui
+
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
+import java.time.ZonedDateTime
+import kotlin.math.abs
+
+val ink @Composable get() = LocalPalette.current.ink
+val soft @Composable get() = LocalPalette.current.soft
+
+/** The time, renewed as each minute begins. */
+@Composable
+fun rememberNow(): State<ZonedDateTime> = produceState(ZonedDateTime.now()) {
+    while (true) {
+        value = ZonedDateTime.now()
+        delay(60_000 - System.currentTimeMillis() % 60_000 + 20)
+    }
+}
+
+@Composable
+fun Words(text: String, style: TextStyle = Type.body, color: Color = ink, modifier: Modifier = Modifier, lines: Int = 1) =
+    Text(text, modifier, color, style = style, maxLines = lines, overflow = TextOverflow.Ellipsis)
+
+/** A press that answers under the finger by settling back slightly. */
+@Composable
+fun Modifier.press(enabled: Boolean = true, depth: Float = 0.97f, onClick: () -> Unit): Modifier {
+    val source = remember { MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    val scale by animateFloatAsState(if (pressed) depth else 1f, spring(0.6f, 700f), label = "press")
+    return graphicsLayer { scaleX = scale; scaleY = scale }.clickable(source, null, enabled, onClick = onClick)
+}
+
+@Composable
+fun Card(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, padding: Dp = 20.dp, content: @Composable BoxScope.() -> Unit) {
+    val p = LocalPalette.current
+    Box(modifier.then(if (onClick != null) Modifier.press(depth = 0.985f, onClick = onClick) else Modifier)
+        .clip(RoundedCornerShape(28.dp)).background(p.card.copy(alpha = if (p.dark) 0.84f else 0.82f)).padding(padding), content = content)
+}
+
+/** A round icon, or a dark one with an icon coloured [lit]. With [onClick] it is a control of its own. */
+@Composable
+fun Badge(icon: ImageVector, label: String, on: Boolean, tint: Color, size: Dp = 52.dp, lit: Color? = null, onClick: (() -> Unit)? = null) {
+    val p = LocalPalette.current
+    val back by animateColorAsState(if (lit != null) Color(0xFF1B1A17) else if (on) tint else p.raised, label = "badge")
+    val front by animateColorAsState(lit ?: if (on) Color(0xFF15191B) else p.soft, label = "badge icon")
+    Box((if (onClick != null) Modifier.press(depth = 0.88f, onClick = onClick) else Modifier).size(size).clip(CircleShape).background(back)
+        .semantics { contentDescription = label }, Alignment.Center) {
+        Icon(icon, null, Modifier.size(size * 0.5f), front)
+    }
+}
+
+@Composable
+fun Toggle(on: Boolean, label: String, onChange: (Boolean) -> Unit) {
+    val p = LocalPalette.current
+    val at by animateFloatAsState(if (on) 1f else 0f, spring(0.75f, 600f), label = "toggle")
+    val back by animateColorAsState(if (on) p.amber else p.track, label = "toggle back")
+    Box(Modifier.press(depth = 0.94f) { onChange(!on) }.semantics { contentDescription = label }.padding(vertical = 6.dp)
+        .size(68.dp, 40.dp).clip(CircleShape).background(back)) {
+        Box(Modifier.offset(x = 4.dp + 28.dp * at, y = 4.dp).size(32.dp).clip(CircleShape).background(if (p.dark && !on) p.soft else Color(0xFFFFFEFB)))
+    }
+}
+
+@Composable
+fun Pill(text: String, chosen: Boolean = false, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val p = LocalPalette.current
+    val back by animateColorAsState(if (chosen) p.ink else p.raised, label = "pill")
+    Box(modifier.press(depth = 0.94f, onClick = onClick).clip(CircleShape).background(back).heightIn(min = 48.dp).padding(horizontal = 22.dp), Alignment.Center) {
+        Words(text, Type.label, if (chosen) p.background else p.ink)
+    }
+}
+
+/** What a finger has asked for. It is shown until the device reports the same, or for four seconds after the finger lifts. */
+class Held {
+    var value by mutableStateOf<Float?>(null)
+    var dragging by mutableStateOf(false)
+        private set
+    var releases by mutableStateOf(0)
+        private set
+
+    fun drag(to: Float) { value = to; dragging = true }
+    fun release() { dragging = false; releases++ }
+}
+
+@Composable
+fun rememberHeld(real: Float): Held {
+    val held = remember { Held() }
+    LaunchedEffect(real, held.dragging, held.releases) { if (!held.dragging && held.value?.let { abs(it - real) <= 0.025f } == true) held.value = null }
+    LaunchedEffect(held.dragging, held.releases) { if (!held.dragging) { delay(4_000); held.value = null } }
+    return held
+}
+
+/** A thick horizontal slider. [onDrag] follows the finger and [onDone] gives the final value, both 0 to 1. */
+@Composable
+fun Slider(value: Float, label: String, brush: Brush, modifier: Modifier = Modifier, filled: Boolean = true, onDrag: (Float) -> Unit = {}, onDone: (Float) -> Unit) {
+    val p = LocalPalette.current
+    val held = rememberHeld(value)
+    val shown = held.value ?: value
+    val drag by rememberUpdatedState(onDrag)
+    val done by rememberUpdatedState(onDone)
+    Canvas(modifier.fillMaxWidth().height(64.dp).clip(RoundedCornerShape(24.dp)).background(p.raised).semantics { contentDescription = label }
+        .pointerInput(Unit) {
+            awaitEachGesture {
+                fun at(x: Float) = ((x - 12.dp.toPx()) / (size.width - 24.dp.toPx())).coerceIn(0f, 1f)
+                val down = awaitFirstDown().also { it.consume() }
+                held.drag(at(down.position.x))
+                while (true) {
+                    val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                    change.consume()
+                    held.drag(at(change.position.x))
+                    if (!change.pressed) break
+                    drag(at(change.position.x))
+                }
+                held.value?.let(done)
+                held.release()
+            }
+        }) {
+        val x = 12.dp.toPx() + (size.width - 24.dp.toPx()) * shown
+        if (filled) drawRect(brush, size = size.copy(width = x + 12.dp.toPx())) else drawRect(brush)
+        drawLine(if (filled) Color(0x99000000) else Color(0xFF15191B), Offset(x, size.height * 0.3f), Offset(x, size.height * 0.7f), 5.dp.toPx(), StrokeCap.Round)
+    }
+}
+
+/** A name on the left and what it is on the right. */
+@Composable
+fun Fact(name: String, value: String) = Row(Modifier.fillMaxWidth().heightIn(min = 40.dp), Arrangement.spacedBy(20.dp), Alignment.CenterVertically) {
+    Words(name, Type.body, soft)
+    Box(Modifier.weight(1f), Alignment.CenterEnd) { Words(value, Type.body, lines = 3) }
+}
