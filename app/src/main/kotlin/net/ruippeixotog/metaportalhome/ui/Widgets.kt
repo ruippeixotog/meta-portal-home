@@ -97,33 +97,25 @@ fun ClockWidget(modifier: Modifier) {
 }
 
 @Composable
-fun rememberForecast(source: String, entity: String, type: String): List<Forecast> {
-    val home = home(source)
-    return remember(home, entity, type) { home.forecast(entity, type) }.collectAsState(emptyList()).value
-}
-
-@Composable
-fun isNight(time: Instant): Boolean = LocalPlace.current?.let { !Sun.at(time, it).up } ?: time.atZone(ZoneId.systemDefault()).hour.let { it < 7 || it >= 20 }
-
-@Composable
 private fun WeatherWidget(w: WidgetConfig.Weather, modifier: Modifier) {
     val open = LocalOpen.current
-    val e = entity(w.source, w.entity)
-    val hours = rememberForecast(w.source, w.entity, "hourly")
-    val days = rememberForecast(w.source, w.entity, "daily")
-    Card(modifier, { open(Detail.Weather(w.source, w.entity, w.name ?: "Weather")) }, 24.dp) {
+    val report = weather(w.source)
+    val now = report?.now
+    val hours = report?.hours.orEmpty()
+    val days = report?.days.orEmpty()
+    Card(modifier, { open(Detail.Weather(w.source, w.name ?: "Weather")) }, 24.dp) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val tall = maxHeight > 260.dp
             val taller = maxHeight > 325.dp
             val count = (maxWidth / 74.dp).toInt().coerceIn(3, 8)
             Column(Modifier.fillMaxSize(), Arrangement.SpaceBetween) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    if (e != null) WeatherArt(e.state, 104.dp, night = isNight(Instant.now()))
+                    if (now != null) WeatherArt(now.sky, 104.dp, night = now.night)
                     Spacer(Modifier.width(20.dp))
-                    Words(e?.attributes?.num("temperature")?.let(::degrees) ?: "—", Type.display.copy(fontSize = 72.sp, lineHeight = 74.sp))
+                    Words(now?.let { degrees(it.temperature) } ?: "—", Type.display.copy(fontSize = 72.sp, lineHeight = 74.sp))
                     Column(Modifier.weight(1f), Arrangement.spacedBy(3.dp), Alignment.End) {
-                        Words(e?.state?.let(::conditionName) ?: "", Type.title)
-                        days.firstOrNull()?.let { d -> Words("${degrees(d.temperature)}  ${d.low?.let(::degrees).orEmpty()}", Type.body, soft) }
+                        Words(now?.sky?.label ?: "", Type.title)
+                        days.firstOrNull()?.let { d -> Words("${degrees(d.high)}  ${degrees(d.low)}", Type.body, soft) }
                     }
                 }
                 if (tall && hours.isNotEmpty()) {
@@ -131,7 +123,7 @@ private fun WeatherWidget(w: WidgetConfig.Weather, modifier: Modifier) {
                         hours.filter { it.time > Instant.now() }.take(count).forEach { h ->
                             Column(Modifier.width(54.dp), Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) {
                                 Words(h.time.clock().take(2), Type.label, soft)
-                                WeatherArt(h.condition, 40.dp, night = isNight(h.time))
+                                WeatherArt(h.sky, 40.dp, night = h.night)
                                 Words(degrees(h.temperature), Type.title)
                                 val chance = h.rainChance ?: 0
                                 Words(if (chance >= 10) "$chance%" else " ", type(14.sp, 600), LocalPalette.current.blue)
@@ -142,10 +134,10 @@ private fun WeatherWidget(w: WidgetConfig.Weather, modifier: Modifier) {
                 if (taller && days.size > 1) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
                     days.drop(1).take(4).forEach { d ->
                         Row(Modifier.weight(1f).clip(RoundedCornerShape(18.dp)).background(LocalPalette.current.raised).padding(vertical = 10.dp), Arrangement.Center, Alignment.CenterVertically) {
-                            WeatherArt(d.condition, 38.dp)
+                            WeatherArt(d.sky, 38.dp)
                             Column(Modifier.padding(start = 8.dp)) {
-                                Words(d.time.show("EEE"), type(15.sp, 600))
-                                Words("${degrees(d.temperature)} ${d.low?.let(::degrees).orEmpty()}", type(15.sp), soft)
+                                Words(d.date.weekday(), type(15.sp, 600))
+                                Words("${degrees(d.high)} ${degrees(d.low)}", type(15.sp), soft)
                             }
                         }
                     }

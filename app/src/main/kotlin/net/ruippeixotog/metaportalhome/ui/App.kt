@@ -198,10 +198,10 @@ private fun Idle(engine: Engine, night: Boolean, wake: () -> Unit) {
                 Words(now.toInstant().show("EEEE, d MMMM"), type(34.sp), soft)
                 if (!night) Row(Modifier.padding(top = 44.dp).heightIn(min = 64.dp), Arrangement.spacedBy(44.dp), Alignment.CenterVertically) {
                     weather?.let { w ->
-                        entity(w.source, w.entity)?.let { e ->
+                        weather(w.source)?.now?.let { weather ->
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                WeatherArt(e.state, 60.dp, night = isNight(now.toInstant()))
-                                Words(e.attributes.num("temperature")?.let(::degrees).orEmpty(), type(34.sp), ink, Modifier.padding(start = 14.dp))
+                                WeatherArt(weather.sky, 60.dp, night = weather.night)
+                                Words(degrees(weather.temperature), type(34.sp), ink, Modifier.padding(start = 14.dp))
                             }
                         }
                     }

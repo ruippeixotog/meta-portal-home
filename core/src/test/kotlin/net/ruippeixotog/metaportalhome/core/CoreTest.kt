@@ -159,6 +159,28 @@ class HistoryTest {
         assertEquals(listOf("c/today/0", "c/week/0", "c/today/1", "c/week/1"),
             config.pages.flatMap { it.widgets }.map { config.calendarKey(it as WidgetConfig.Calendar) })
     }
+
+}
+
+class WeatherTest {
+    @Test fun `reads a forecast in the place's own days`() = runBlocking {
+        val server = MockWebServer()
+        // Midnight on 22 December 2026, two hours ahead of UTC.
+        server.enqueue(MockResponse().setBody("""{"utc_offset_seconds":7200,
+            "current":{"temperature_2m":6.8,"apparent_temperature":2.9,"relative_humidity_2m":78,"wind_speed_10m":15.8,"weather_code":0,"is_day":0},
+            "hourly":{"time":[1797890400,1797894000],"temperature_2m":[7.0,null],"precipitation_probability":[null,3],"weather_code":[2,3],"is_day":[1,0]},
+            "daily":{"time":[1797890400],"temperature_2m_max":[8.3],"temperature_2m_min":[4.8],"precipitation_probability_max":[82],"weather_code":[61]}}"""))
+        server.start()
+        val report = OpenMeteo(OkHttpClient(), Place(51.5, -0.1), server.url("/").toString()).read()
+        val url = server.takeRequest().requestUrl!!
+        server.shutdown()
+        assertEquals(listOf("51.5", "-0.1"), listOf(url.queryParameter("latitude"), url.queryParameter("longitude")))
+        assertEquals(WeatherReport(
+            WeatherReport.Now(Sky.CLEAR, true, 6.8, 2.9, 78.0, 15.8),
+            listOf(WeatherReport.Hour(Instant.ofEpochSecond(1797890400), Sky.PARTLY_CLOUDY, false, 7.0, null)),
+            listOf(WeatherReport.Day(LocalDate.of(2026, 12, 22), Sky.RAIN, 8.3, 4.8, 82)),
+        ), report)
+    }
 }
 
 class BirthdayTest {

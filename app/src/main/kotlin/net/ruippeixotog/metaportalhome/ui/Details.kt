@@ -227,24 +227,25 @@ private fun MediaDetail(d: Detail.Media) {
 @Composable
 private fun WeatherDetail(d: Detail.Weather) {
     val p = LocalPalette.current
-    val e = entity(d.source, d.entity) ?: return
-    val hours = rememberForecast(d.source, d.entity, "hourly").take(24)
-    val days = rememberForecast(d.source, d.entity, "daily").take(7)
+    val report = weather(d.source) ?: return
+    val now = report.now
+    val hours = report.hours
+    val days = report.days
     var scrub by remember { mutableStateOf<Point?>(null) }
     val at = scrub?.let { s -> hours.minByOrNull { abs(it.time.epochSecond - s.time.epochSecond) } }
     Column(Modifier.width(980.dp)) {
         Heading(d.name, listOfNotNull(
-            e.attributes.num("apparent_temperature")?.let { "Feels like ${degrees(it)}" },
-            e.attributes.num("humidity")?.let { "Humidity ${amount(it)}%" },
-            e.attributes.num("wind_speed")?.let { "Wind ${amount(it)} ${e.attributes.str("wind_speed_unit").orEmpty()}" },
+            now.feelsLike?.let { "Feels like ${degrees(it)}" },
+            now.humidity?.let { "Humidity ${amount(it)}%" },
+            now.wind?.let { "Wind ${amount(it)} km/h" },
         ).joinToString("  ·  "))
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(40.dp)) {
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    WeatherArt(at?.condition ?: e.state, 88.dp, night = isNight(at?.time ?: Instant.now()))
-                    Words(degrees(at?.temperature ?: e.attributes.num("temperature") ?: 0.0), Type.display, modifier = Modifier.padding(horizontal = 18.dp))
+                    WeatherArt(at?.sky ?: now.sky, 88.dp, night = at?.night ?: now.night)
+                    Words(degrees(at?.temperature ?: now.temperature), Type.display, modifier = Modifier.padding(horizontal = 18.dp))
                     Column {
-                        Words(conditionName(at?.condition ?: e.state), Type.title)
+                        Words((at?.sky ?: now.sky).label, Type.title)
                         Words(at?.let { "${it.time.clock()}${it.rainChance?.let { r -> " · $r% rain" }.orEmpty()}" } ?: "Now", Type.body, soft)
                     }
                 }
@@ -254,24 +255,25 @@ private fun WeatherDetail(d: Detail.Weather) {
                 }
             }
             if (days.isNotEmpty()) Column(Modifier.weight(1f)) {
-                val low = days.minOf { it.low ?: it.temperature }
-                val span = (days.maxOf { it.temperature } - low).coerceAtLeast(1.0)
+                val low = days.minOf { it.low }
+                val span = (days.maxOf { it.high } - low).coerceAtLeast(1.0)
                 days.forEachIndexed { i, day ->
                     Row(Modifier.fillMaxWidth().height(52.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Words(if (i == 0) "Today" else day.time.show("EEE"), Type.body, modifier = Modifier.width(66.dp))
-                        WeatherArt(day.condition, 38.dp)
+                        Words(if (i == 0) "Today" else day.date.weekday(), Type.body, modifier = Modifier.width(66.dp))
+                        WeatherArt(day.sky, 38.dp)
                         Words(day.rainChance?.takeIf { it >= 10 }?.let { "$it%" } ?: "", type(15.sp, 600), p.blue, Modifier.width(58.dp).padding(start = 10.dp))
-                        Words(degrees(day.low ?: day.temperature), Type.body, soft, Modifier.width(42.dp))
+                        Words(degrees(day.low), Type.body, soft, Modifier.width(42.dp))
                         BoxWithConstraints(Modifier.weight(1f).height(8.dp).clip(CircleShape).background(p.track)) {
-                            val from = (((day.low ?: day.temperature) - low) / span).toFloat()
-                            val to = ((day.temperature - low) / span).toFloat()
+                            val from = (((day.low) - low) / span).toFloat()
+                            val to = ((day.high - low) / span).toFloat()
                             Box(Modifier.padding(start = maxWidth * from).width((maxWidth * (to - from)).coerceAtLeast(8.dp)).fillMaxHeight().clip(CircleShape).background(Brush.horizontalGradient(listOf(p.blue, p.amber))))
                         }
-                        Words(degrees(day.temperature), Type.body, modifier = Modifier.padding(start = 12.dp).width(40.dp))
+                        Words(degrees(day.high), Type.body, modifier = Modifier.padding(start = 12.dp).width(40.dp))
                     }
                 }
             }
         }
+        Words("Weather data by Open-Meteo.com", type(14.sp), soft, Modifier.padding(top = 18.dp))
     }
 }
 

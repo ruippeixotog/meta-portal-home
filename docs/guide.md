@@ -7,6 +7,7 @@
 - [Connect Home Assistant](#connect-home-assistant)
 - [Connect Google Calendar](#connect-google-calendar)
 - [Stocks](#stocks)
+- [Weather](#weather)
 - [Settings on the device](#settings-on-the-device)
 - [Make it the home screen](#make-it-the-home-screen)
 - [Themes and the time of day](#themes-and-the-time-of-day)
@@ -82,12 +83,13 @@ sources:
   home: {type: homeassistant, name: Home, url: "http://192.168.1.10:8123"}
   calendar: {type: google_calendar, client_id: "…", client_secret: "…"}
   markets: {type: stocks}
+  weather: {type: open_meteo, latitude: 51.5, longitude: -0.13}
 
 pages:
   - title: Home
     widgets:
       - {type: clock, at: [0, 0], size: [5, 3]}
-      - {type: weather, source: home, entity: weather.home, at: [0, 3], size: [5, 5]}
+      - {type: weather, source: weather, at: [0, 3], size: [5, 5]}
       - {type: calendar, source: calendar, view: agenda, at: [5, 0], size: [4, 5]}
       - {type: light, source: home, entity: light.bedroom, name: Bedroom, at: [9, 0], size: [3, 4]}
       - {type: switch, source: home, entity: switch.heater, name: Heater, icon: heater, power: sensor.heater_power, at: [9, 4], size: [3, 2]}
@@ -135,6 +137,7 @@ Widgets refer to a source by the name you give it. You can have several of the s
 | `homeassistant` | `url` (required), the address without a path, such as `http://192.168.1.10:8123`. `name`, shown on the sign-in cards |
 | `google_calendar` | `client_id` and `client_secret`, from [Google Cloud](#connect-google-calendar). `name` |
 | `stocks` | `name` |
+| `open_meteo` | `latitude` and `longitude` (required), in degrees. South and west are negative. `name` |
 
 ### Pages and the grid
 
@@ -158,7 +161,7 @@ All of them need `at` and `size`, and all but the clock need `source`. Where `na
 | `type` | Shows | Keys |
 | --- | --- | --- |
 | `clock` | The time and date | None |
-| `weather` | The weather now, by the hour and by the day | `entity` (required), `name` |
+| `weather` | The weather now, by the hour and by the day | `name` (`Weather` by default) |
 | `light` | A light. Drag up or down to dim, press the bulb to switch, press the tile for warmth and colour | `entity` (required), `name` |
 | `switch` | Anything that turns on and off, such as a `switch`, `input_boolean` or `fan` | `entity` (required), `name`, `icon`, `power` (a power sensor shown under the name) |
 | `sensors` | One or more `sensor` or `binary_sensor` readings, with the last day's history if there is room | `title` (required), `items` (required, each with `entity` and an optional `name`) |
@@ -244,6 +247,17 @@ Symbols are those of [Yahoo Finance](https://finance.yahoo.com). Outside the Uni
 | Lisbon | `EDP.LS` |
 
 Prices are read every minute and can be delayed by the exchange. London prices given in pence are shown in pounds. The service is unofficial and could change without notice.
+
+## Weather
+
+Forecasts come from [Open-Meteo](https://open-meteo.com), which needs no account and is free for non-commercial use. Give an `open_meteo` source the place's coordinates. Two decimals are enough, and the app sends them to Open-Meteo with each request:
+
+```yaml
+sources:
+  weather: {type: open_meteo, latitude: 51.5, longitude: -0.13}
+```
+
+The forecast is read every 15 minutes, in °C and km/h. A day's icon shows the most severe weather expected in it, so a day with a little drizzle shows rain.
 
 ## Settings on the device
 

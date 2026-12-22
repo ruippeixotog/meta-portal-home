@@ -15,6 +15,7 @@ import net.ruippeixotog.metaportalhome.core.Entity
 import net.ruippeixotog.metaportalhome.core.HomeSource
 import net.ruippeixotog.metaportalhome.core.Place
 import net.ruippeixotog.metaportalhome.core.StockRef
+import net.ruippeixotog.metaportalhome.core.WeatherReport
 import net.ruippeixotog.metaportalhome.core.WidgetConfig
 import net.ruippeixotog.metaportalhome.core.arr
 import net.ruippeixotog.metaportalhome.core.num
@@ -28,6 +29,7 @@ import net.ruippeixotog.metaportalhome.Settings
 import kotlinx.serialization.json.JsonPrimitive
 import java.time.Duration
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Currency
@@ -44,7 +46,7 @@ sealed interface Detail {
     data class Switch(val source: String, val widget: WidgetConfig.Switch) : Detail
     data class Climate(val source: String, val entity: String, val name: String) : Detail
     data class Media(val source: String, val entity: String, val name: String) : Detail
-    data class Weather(val source: String, val entity: String, val name: String) : Detail
+    data class Weather(val source: String, val name: String) : Detail
     data class Rates(val widget: WidgetConfig.EnergyRates) : Detail
     data class Event(val event: CalendarEvent) : Detail
     data class Stock(val source: String, val ref: StockRef) : Detail
@@ -73,6 +75,9 @@ fun calendarEvents(widget: WidgetConfig.Calendar): List<CalendarEvent>? {
     val picks by LocalSettings.current.calendars.collectAsState()
     return remember(engine, widget, events, calendars, picks) { events?.let { engine.calendarChoice(widget, picks).filter(it, calendars) } }
 }
+
+@Composable
+fun weather(source: String): WeatherReport? = LocalEngine.current.weather.getValue(source).report.collectAsState().value
 
 @Composable
 fun home(source: String): HomeSource = LocalEngine.current.homes.getValue(source)
@@ -167,6 +172,7 @@ fun percent(n: Double) = (if (n >= 0) "+" else "−") + String.format(Locale.UK,
 
 private val clock = DateTimeFormatter.ofPattern("HH:mm")
 fun Instant.clock(): String = clock.format(atZone(ZoneId.systemDefault()))
+fun LocalDate.weekday(): String = DateTimeFormatter.ofPattern("EEE", Locale.UK).format(this)
 fun Instant.show(pattern: String): String = DateTimeFormatter.ofPattern(pattern, Locale.UK).format(atZone(ZoneId.systemDefault()))
 
 fun since(from: Instant): String {

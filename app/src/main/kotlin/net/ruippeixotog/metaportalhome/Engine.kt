@@ -7,6 +7,7 @@ import net.ruippeixotog.metaportalhome.core.DashboardConfig
 import net.ruippeixotog.metaportalhome.core.DemoCalendar
 import net.ruippeixotog.metaportalhome.core.DemoHome
 import net.ruippeixotog.metaportalhome.core.DemoStocks
+import net.ruippeixotog.metaportalhome.core.DemoWeather
 import net.ruippeixotog.metaportalhome.core.DeviceCode
 import net.ruippeixotog.metaportalhome.core.DeviceLogin
 import net.ruippeixotog.metaportalhome.core.GoogleCalendar
@@ -18,6 +19,7 @@ import net.ruippeixotog.metaportalhome.core.NoNativeLogin
 import net.ruippeixotog.metaportalhome.core.NotADeviceClient
 import net.ruippeixotog.metaportalhome.core.OAuthLogin
 import net.ruippeixotog.metaportalhome.core.OAuthService
+import net.ruippeixotog.metaportalhome.core.OpenMeteo
 import net.ruippeixotog.metaportalhome.core.Place
 import net.ruippeixotog.metaportalhome.core.Quote
 import net.ruippeixotog.metaportalhome.core.Session
@@ -27,6 +29,7 @@ import net.ruippeixotog.metaportalhome.core.StockRange
 import net.ruippeixotog.metaportalhome.core.StockSource
 import net.ruippeixotog.metaportalhome.core.Token
 import net.ruippeixotog.metaportalhome.core.TokenStore
+import net.ruippeixotog.metaportalhome.core.WeatherSource
 import net.ruippeixotog.metaportalhome.core.WidgetConfig
 import net.ruippeixotog.metaportalhome.core.YahooStocks
 import net.ruippeixotog.metaportalhome.core.calendarKey
@@ -81,6 +84,7 @@ class Engine(val config: DashboardConfig, private val http: OkHttpClient, privat
     val homes = HashMap<String, HomeSource>()
     val calendars = HashMap<String, CalendarSource>()
     val stocks = HashMap<String, StockBoard>()
+    val weather = HashMap<String, WeatherSource>()
     private val services = HashMap<String, OAuthService>()
     private var login: Job? = null
     val loginError = MutableStateFlow<Pair<String, String>?>(null)
@@ -117,6 +121,8 @@ class Engine(val config: DashboardConfig, private val http: OkHttpClient, privat
                 val symbols = widgets.filterIsInstance<WidgetConfig.Stocks>().filter { it.source == key }.flatMap { w -> w.symbols.map { it.symbol } }.toSet()
                 stocks[key] = StockBoard(if (config.demo) DemoStocks() else YahooStocks(http), symbols).also { scope.launch { it.run() } }
             }
+            is SourceConfig.OpenMeteo -> weather[key] =
+                if (config.demo) DemoWeather() else OpenMeteo(http, Place(source.latitude, source.longitude)).also { scope.launch { it.run() } }
         }
     }
 
@@ -141,13 +147,14 @@ class Engine(val config: DashboardConfig, private val http: OkHttpClient, privat
     private fun tokenKey(key: String) = when (val s = config.sources.getValue(key)) {
         is SourceConfig.HomeAssistant -> "homeassistant:${s.url.trimEnd('/')}"
         is SourceConfig.GoogleCalendar -> "google:$key:${s.clientId}"
-        is SourceConfig.Stocks -> key
+        is SourceConfig.Stocks, is SourceConfig.OpenMeteo -> key
     }
 
     fun name(key: String) = when (val s = config.sources[key]) {
         is SourceConfig.HomeAssistant -> listOfNotNull("Home Assistant", s.name).joinToString(" - ")
         is SourceConfig.GoogleCalendar -> listOfNotNull("Google Calendar", s.name).joinToString(" - ")
         is SourceConfig.Stocks -> s.name ?: "Stocks"
+        is SourceConfig.OpenMeteo -> s.name ?: "Weather"
         null -> key
     }
 

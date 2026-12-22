@@ -2,11 +2,12 @@
 
 **This is an unofficial project. It is not affiliated with, endorsed by or supported by Meta.**
 
-A home screen and widget dashboard for the Facebook (Meta) Portal. It brings together Home Assistant, Google Calendar and stock prices, and its background follows the sun through the day. The layout is a YAML file, and the widgets are native.
+A home screen and widget dashboard for the Facebook (Meta) Portal. It brings together Home Assistant, Google Calendar, the weather and stock prices, and its background follows the sun through the day. The layout is a YAML file, and the widgets are native.
 
 ![The dashboard with the Miramar background at sunset](docs/images/miramar-sunset.jpg)
 
-- **Home Assistant:** lights, switches, sensors, thermostats, media players, weather, scenes and scripts, and Octopus Energy prices
+- **Home Assistant:** lights, switches, sensors, thermostats, media players, scenes and scripts, and Octopus Energy prices
+- **Weather:** now, by the hour and by the day, from Open-Meteo, with no account
 - **Google Calendar:** today, the next seven days, or a week in columns
 - **Stocks:** prices and charts, with no account
 - **Backgrounds:** Miramar and London, drawn for every part of the day, or a plain one

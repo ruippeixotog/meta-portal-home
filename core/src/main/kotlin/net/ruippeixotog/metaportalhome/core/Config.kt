@@ -55,6 +55,10 @@ sealed interface SourceConfig {
 
     @Serializable @SerialName("stocks")
     data class Stocks(val name: String? = null) : SourceConfig
+
+    /** Weather forecasts for one place. */
+    @Serializable @SerialName("open_meteo")
+    data class OpenMeteo(val name: String? = null, val latitude: Double, val longitude: Double) : SourceConfig
 }
 
 @Serializable
@@ -98,10 +102,8 @@ sealed interface WidgetConfig {
     @Serializable @SerialName("weather")
     data class Weather(
         override val at: List<Int>, override val size: List<Int>, override val source: String,
-        val entity: String, val name: String? = null,
-    ) : WidgetConfig {
-        override val entities get() = listOf(entity)
-    }
+        val name: String? = null,
+    ) : WidgetConfig
 
     @Serializable @SerialName("light")
     data class Light(
@@ -219,6 +221,10 @@ object ConfigParser {
             if (source is SourceConfig.HomeAssistant && !source.url.matches(Regex("https?://[^/\\s]+/?")))
                 fail("sources.$key.url: '${source.url}' is not an address such as http://192.168.1.10:8123")
         }
+        for ((key, source) in config.sources) {
+            if (source is SourceConfig.OpenMeteo && (source.latitude !in -90.0..90.0 || source.longitude !in -180.0..180.0))
+                fail("sources.$key: latitude must be from -90 to 90, and longitude from -180 to 180")
+        }
         for (page in config.pages) checkPage(page, config)
     }
 
@@ -241,6 +247,7 @@ object ConfigParser {
             val ok = when (widget) {
                 is WidgetConfig.Calendar -> source is SourceConfig.GoogleCalendar
                 is WidgetConfig.Stocks -> source is SourceConfig.Stocks
+                is WidgetConfig.Weather -> source is SourceConfig.OpenMeteo
                 else -> source is SourceConfig.HomeAssistant
             }
             if (!ok) fail("$where: source '$key' is of the wrong type for this widget")

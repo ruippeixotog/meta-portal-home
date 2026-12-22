@@ -14,54 +14,42 @@ import androidx.compose.ui.graphics.PathOperation
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.unit.Dp
+import net.ruippeixotog.metaportalhome.core.Sky
 import kotlin.math.cos
 import kotlin.math.sin
-
-fun conditionName(condition: String) = when (condition) {
-    "clear-night" -> "Clear"
-    "partlycloudy" -> "Partly cloudy"
-    "lightning" -> "Thunder"
-    "lightning-rainy" -> "Thunderstorms"
-    "snowy-rainy" -> "Sleet"
-    "windy", "windy-variant" -> "Windy"
-    "pouring" -> "Heavy rain"
-    "exceptional" -> "Extreme"
-    "unknown", "unavailable" -> "—"
-    else -> condition.replaceFirstChar { it.uppercase() }
-}
 
 private val sun = Color(0xFFFFC24D)
 private val moon = Color(0xFFC9D4F2)
 private val rain = Color(0xFF5FA4F5)
 
-/** A Home Assistant weather condition, drawn. */
+/** The state of the sky, drawn. */
 @Composable
-fun WeatherArt(condition: String, size: Dp, modifier: Modifier = Modifier, night: Boolean = false) {
+fun WeatherArt(sky: Sky, size: Dp, modifier: Modifier = Modifier, night: Boolean = false) {
     val dark = LocalPalette.current.dark
     val top = if (dark) Color(0xFFDCE3E6) else Color(0xFFB9C3C9)
     val low = if (dark) Color(0xFF9CA9B0) else Color(0xFF8E9BA3)
     Canvas(modifier.size(size)) {
         val u = this.size.minDimension / 100
-        fun light(x: Float, y: Float, r: Float) = if (night) moonAt(x * u, y * u, r * u) else sunAt(x * u, y * u, r * u, u)
-        when (condition) {
-            "sunny" -> sunAt(50 * u, 50 * u, 23 * u, u)
-            "clear-night" -> moonAt(50 * u, 50 * u, 30 * u)
-            "partlycloudy" -> { light(64f, 36f, 17f); cloud(6f, 34f, .84f, u, top, low) }
-            "rainy", "pouring", "lightning-rainy", "lightning", "snowy", "snowy-rainy", "hail" -> {
+        when (sky) {
+            Sky.CLEAR -> if (night) moonAt(50 * u, 50 * u, 30 * u) else sunAt(50 * u, 50 * u, 23 * u, u)
+            Sky.PARTLY_CLOUDY -> {
+                if (night) moonAt(64 * u, 36 * u, 17 * u) else sunAt(64 * u, 36 * u, 17 * u, u)
+                cloud(6f, 34f, .84f, u, top, low)
+            }
+            Sky.CLOUDY -> cloud(5f, 22f, .92f, u, top, low)
+            Sky.FOG -> { cloud(9f, 6f, .84f, u, top, low); for (i in 0..1) drawLine(low, Offset((18 + i * 8) * u, (74 + i * 12) * u), Offset((82 - i * 8) * u, (74 + i * 12) * u), 5 * u, StrokeCap.Round) }
+            Sky.DRIZZLE, Sky.RAIN, Sky.HEAVY_RAIN, Sky.SLEET, Sky.SNOW, Sky.THUNDERSTORM -> {
                 cloud(9f, 10f, .84f, u, top, low)
-                val drops = if (condition == "pouring") listOf(24f, 39f, 54f, 69f) else listOf(30f, 50f, 70f)
-                if (condition == "snowy") drops.forEachIndexed { i, x -> drawCircle(if (dark) Color.White else Color(0xFF8FBCEB), 4.2f * u, Offset(x * u, (76 + i % 2 * 12) * u)) }
-                else if (condition != "lightning") drops.forEachIndexed { i, x ->
-                    if (condition == "snowy-rainy" && i == 1) drawCircle(Color(0xFF8FBCEB), 4.2f * u, Offset(x * u, 84 * u))
+                val drops = when (sky) { Sky.HEAVY_RAIN -> listOf(24f, 39f, 54f, 69f); Sky.DRIZZLE -> listOf(40f, 60f); else -> listOf(30f, 50f, 70f) }
+                drops.forEachIndexed { i, x ->
+                    if (sky == Sky.SNOW) drawCircle(if (dark) Color.White else Color(0xFF8FBCEB), 4.2f * u, Offset(x * u, (76 + i % 2 * 12) * u))
+                    else if (sky == Sky.SLEET && i == 1) drawCircle(Color(0xFF8FBCEB), 4.2f * u, Offset(x * u, 84 * u))
                     else drawLine(rain, Offset((x + 3) * u, (74 + i % 2 * 5) * u), Offset((x - 2) * u, (88 + i % 2 * 5) * u), 5 * u, StrokeCap.Round)
                 }
-                if ("lightning" in condition) drawPath(Path().apply {
+                if (sky == Sky.THUNDERSTORM) drawPath(Path().apply {
                     moveTo(53 * u, 52 * u); lineTo(38 * u, 76 * u); lineTo(49 * u, 76 * u); lineTo(43 * u, 96 * u); lineTo(63 * u, 69 * u); lineTo(52 * u, 69 * u); lineTo(59 * u, 52 * u); close()
                 }, sun)
             }
-            "fog" -> { cloud(9f, 6f, .84f, u, top, low); for (i in 0..1) drawLine(low, Offset((18 + i * 8) * u, (74 + i * 12) * u), Offset((82 - i * 8) * u, (74 + i * 12) * u), 5 * u, StrokeCap.Round) }
-            "windy", "windy-variant" -> listOf(Triple(34f, 14f, 66f), Triple(51f, 22f, 84f), Triple(68f, 14f, 56f)).forEach { (y, from, to) -> drawLine(top, Offset(from * u, y * u), Offset(to * u, y * u), 7 * u, StrokeCap.Round) }
-            else -> cloud(5f, 22f, .92f, u, top, low)
         }
     }
 }

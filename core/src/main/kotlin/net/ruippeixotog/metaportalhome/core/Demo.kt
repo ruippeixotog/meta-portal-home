@@ -2,7 +2,6 @@ package net.ruippeixotog.metaportalhome.core
 
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.update
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -14,6 +13,7 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalTime
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 import kotlin.math.PI
@@ -26,9 +26,6 @@ class DemoHome(config: DashboardConfig, private val zone: ZoneId = ZoneId.system
     override val states = MutableStateFlow(config.pages.flatMap { it.widgets }.flatMap { w -> w.entities.mapIndexed { i, id -> sample(w, id, i) } }.associateBy { it.id })
 
     private fun sample(widget: WidgetConfig, id: String, index: Int): Entity = when (widget) {
-        is WidgetConfig.Weather -> Entity(id, "partlycloudy", buildJsonObject {
-            put("temperature", 14); put("humidity", 71); put("wind_speed", 13); put("wind_speed_unit", "km/h"); put("temperature_unit", "°C"); put("apparent_temperature", 12)
-        })
         is WidgetConfig.Light -> Entity(id, if (id.hashCode() % 3 == 0) "off" else "on", buildJsonObject {
             put("brightness", 178); put("color_temp_kelvin", 2900); put("min_color_temp_kelvin", 2000); put("max_color_temp_kelvin", 6500)
             putJsonArray("supported_color_modes") { add("color_temp"); add("xy") }; put("color_mode", "color_temp")
@@ -95,20 +92,24 @@ class DemoHome(config: DashboardConfig, private val zone: ZoneId = ZoneId.system
         }
     }
 
-    override fun forecast(entity: String, type: String) = flowOf(
-        if (type == "hourly") List(24) { i ->
+    override suspend fun image(path: String): ByteArray? = null
+}
+
+class DemoWeather(zone: ZoneId = ZoneId.systemDefault()) : WeatherSource {
+    override val report = MutableStateFlow<WeatherReport?>(WeatherReport(
+        LocalTime.now(zone).let { WeatherReport.Now(Sky.PARTLY_CLOUDY, it.hour !in 7..18, 14.0, 12.0, 71.0, 13.0) },
+        List(25) { i ->
             val time = Instant.now().truncatedTo(ChronoUnit.HOURS).plusSeconds(i * 3600L)
             val hour = time.atZone(zone).hour
-            Forecast(time, listOf("partlycloudy", "cloudy", "rainy", "cloudy", "sunny")[(i / 3) % 5].let { if (it == "sunny" && hour !in 7..18) "clear-night" else it },
-                13 + 3 * sin((hour - 8) / 24.0 * 2 * PI), null, listOf(10, 20, 70, 30, 0)[(i / 3) % 5])
-        } else List(7) { i ->
-            Forecast(LocalDate.now(zone).plusDays(i.toLong()).atTime(12, 0).atZone(zone).toInstant(),
-                listOf("partlycloudy", "rainy", "sunny", "cloudy", "pouring", "sunny", "partlycloudy")[i], listOf(15, 13, 16, 14, 12, 15, 16)[i].toDouble(),
-                listOf(9, 8, 7, 9, 8, 6, 8)[i].toDouble(), listOf(20, 80, 0, 30, 95, 5, 10)[i])
+            WeatherReport.Hour(time, listOf(Sky.PARTLY_CLOUDY, Sky.CLOUDY, Sky.RAIN, Sky.CLOUDY, Sky.CLEAR)[(i / 3) % 5], hour !in 7..18,
+                13 + 3 * sin((hour - 8) / 24.0 * 2 * PI), listOf(10, 20, 70, 30, 0)[(i / 3) % 5])
         },
-    )
-
-    override suspend fun image(path: String): ByteArray? = null
+        List(7) { i ->
+            WeatherReport.Day(LocalDate.now(zone).plusDays(i.toLong()),
+                listOf(Sky.PARTLY_CLOUDY, Sky.RAIN, Sky.CLEAR, Sky.CLOUDY, Sky.HEAVY_RAIN, Sky.CLEAR, Sky.PARTLY_CLOUDY)[i],
+                listOf(15, 13, 16, 14, 12, 15, 16)[i].toDouble(), listOf(9, 8, 7, 9, 8, 6, 8)[i].toDouble(), listOf(20, 80, 0, 30, 95, 5, 10)[i])
+        },
+    ))
 }
 
 class DemoCalendar(zone: ZoneId = ZoneId.systemDefault()) : CalendarSource {

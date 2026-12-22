@@ -3,14 +3,10 @@ package net.ruippeixotog.metaportalhome.core
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.channelFlow
-import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -47,8 +43,6 @@ data class Entity(val id: String, val state: String, val attributes: JsonObject 
     val number get() = state.toDoubleOrNull()
 }
 
-data class Forecast(val time: Instant, val condition: String, val temperature: Double, val low: Double?, val rainChance: Int?)
-
 data class Rate(val start: Instant, val end: Instant, val pence: Double)
 
 /** Home Assistant, or something that behaves like it. */
@@ -58,7 +52,6 @@ interface HomeSource {
     suspend fun call(domain: String, service: String, entity: String, data: Map<String, JsonElement> = emptyMap())
     /** Averages over the last [hours], evenly spaced. */
     suspend fun history(entity: String, hours: Long): List<Point>
-    fun forecast(entity: String, type: String): Flow<List<Forecast>>
     suspend fun image(path: String): ByteArray?
 }
 
@@ -219,27 +212,6 @@ class HomeAssistant(
         }
         return if (changes.isEmpty()) emptyList() else average(changes, from, now)
     }
-
-    override fun forecast(entity: String, type: String): Flow<List<Forecast>> = channelFlow {
-        status.collectLatest { now ->
-            if (now != Status.ONLINE) return@collectLatest
-            try {
-                subscribe(buildJsonObject {
-                    put("type", "weather/subscribe_forecast"); put("entity_id", entity); put("forecast_type", type)
-                }) { event -> trySend(event.arr("forecast").mapNotNull { (it as? JsonObject)?.let(::parseForecast) }) }
-            } catch (_: IOException) {
-                return@collectLatest
-            }
-            awaitCancellation()
-        }
-    }
-
-    private fun parseForecast(o: JsonObject): Forecast? = runCatching {
-        Forecast(
-            parseInstant(o.str("datetime")!!), o.str("condition").orEmpty(), o.num("temperature")!!,
-            o.num("templow"), o.num("precipitation_probability")?.toInt(),
-        )
-    }.getOrNull()
 
     /** Fetches a picture by the path an entity gives, which carries its own access. */
     override suspend fun image(path: String): ByteArray? = withContext(Dispatchers.IO) {
