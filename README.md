@@ -1,6 +1,8 @@
-# Meta Portal personal dashboard
+# Meta Portal Home
 
-A widget dashboard for the Facebook (Meta) Portal. It brings together Home Assistant, Google Calendar and stock prices, and its background follows the sun through the day. The layout is a YAML file, and the widgets are native.
+**This is an unofficial project. It is not affiliated with, endorsed by or supported by Meta.**
+
+A home screen and widget dashboard for the Facebook (Meta) Portal. It brings together Home Assistant, Google Calendar and stock prices, and its background follows the sun through the day. The layout is a YAML file, and the widgets are native.
 
 ![The dashboard with the Miramar background at sunset](docs/images/miramar-sunset.jpg)
 
@@ -18,7 +20,7 @@ You need JDK 17 or later, the Android SDK (platform 35 and build tools 35), and 
 ```sh
 ./gradlew :app:assembleRelease
 adb install -r app/build/outputs/apk/release/app-release.apk
-adb shell am start -n net.ruippeixotog.metaportaldash/.MainActivity
+adb shell am start -n net.ruippeixotog.metaportalhome/.MainActivity
 ```
 
 The app starts with sample data. The **[user guide](docs/guide.md)** covers writing your own layout, connecting Home Assistant and Google Calendar, and creating a background.

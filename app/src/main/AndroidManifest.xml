@@ -6,7 +6,7 @@
     <application
         android:allowBackup="false"
         android:icon="@drawable/icon"
-        android:label="Dashboard"
+        android:label="Home"
         android:theme="@style/App"
         android:usesCleartextTraffic="true">
         <activity
@@ -24,7 +24,7 @@
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="metaportaldash" />
+                <data android:scheme="metaportalhome" />
             </intent-filter>
         </activity>
         <!-- Enabled by the Home app switch in the settings. -->

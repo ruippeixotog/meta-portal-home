@@ -45,10 +45,10 @@
    adb install -r app/build/outputs/apk/release/app-release.apk
    ```
 
-4. Open **Dashboard** on the Portal, or start it from the computer:
+4. Open **Home** on the Portal, or start it from the computer:
 
    ```sh
-   adb shell am start -n net.ruippeixotog.metaportaldash/.MainActivity
+   adb shell am start -n net.ruippeixotog.metaportalhome/.MainActivity
    ```
 
 The app starts with sample data on every widget, so you can look around before connecting anything.
@@ -62,7 +62,7 @@ The layout is one YAML file. Copy [config/demo.yaml](../config/demo.yaml) to `pr
 **Over USB.** Open the app once first, so that its folder exists:
 
 ```sh
-adb push private/home.yaml /sdcard/Android/data/net.ruippeixotog.metaportaldash/files/dashboard.yaml
+adb push private/home.yaml /sdcard/Android/data/net.ruippeixotog.metaportalhome/files/dashboard.yaml
 ```
 
 **From an address.** Enter it in **Settings → Layout address**. The file is read again every minute. The address must be reachable from the Portal without signing in, so keep it on your own network if the file holds a secret.
@@ -264,18 +264,18 @@ These choices, the sign-ins and the calendars you picked stay on the device and 
 
 ## Make it the home screen
 
-Turn on **Settings → Home app**, choose **Dashboard** in Android's question and press **Set as default**. The dashboard then takes the place of the Portal's home screen, so it opens when the Portal starts and whenever you go home. Wait about 15 seconds before you restart or unplug the Portal, because Android does not save the choice at once.
+Turn on **Settings → Home app**, choose **Home** in Android's question and press **Set as default**. The dashboard then takes the place of the Portal's home screen, so it opens when the Portal starts and whenever you go home. Wait about 15 seconds before you restart or unplug the Portal, because Android does not save the choice at once.
 
-While it is on, a grid button next to the gear opens the Portal's own home screen, with your other apps. If the Portal's screensaver shows, tap it. Going home from there brings the dashboard back.
+While it is on, a grid button next to the gear opens Meta's home screen, with your other apps. If the Portal's screensaver shows, tap it. Going home from there brings the dashboard back.
 
-To undo it, turn the switch off. The Portal's own home screen returns at once, and the dashboard stays installed as a normal app.
+To undo it, turn the switch off. Meta's home screen returns at once, and the dashboard stays installed as a normal app.
 
 - The Portal stays awake while the dashboard is on the screen. The idle clock takes over after a while, and is dimmed at night.
 - This is not a lock. People can still leave the dashboard, and calls can still appear over it. Android's full kiosk mode needs a device without accounts, and a Portal has Meta's own.
 - Avoid **Don't ask again** in Android's question. Android remembers it until the app is uninstalled or its data is cleared, both of which remove your sign-ins. The switch can then still turn this off, but not on. To turn it on, press the switch once and then run:
 
   ```sh
-  adb shell cmd role add-role-holder android.app.role.HOME net.ruippeixotog.metaportaldash
+  adb shell cmd role add-role-holder android.app.role.HOME net.ruippeixotog.metaportalhome
   ```
 
 ## Themes and the time of day
@@ -290,15 +290,15 @@ The house's location comes from the **Home** zone of the first Home Assistant so
 
 ## Create a background
 
-This needs a little Kotlin and a rebuild. The files are in `app/src/main/kotlin/net/ruippeixotog/metaportaldash/ui/`, except for `Config.kt`, which is in `core/`.
+This needs a little Kotlin and a rebuild. The files are in `app/src/main/kotlin/net/ruippeixotog/metaportalhome/ui/`, except for `Config.kt`, which is in `core/`.
 
-**1. Name it.** Add an entry to `Background` in [Config.kt](../core/src/main/kotlin/net/ruippeixotog/metaportaldash/core/Config.kt). The text in `@SerialName` is what people write in the YAML:
+**1. Name it.** Add an entry to `Background` in [Config.kt](../core/src/main/kotlin/net/ruippeixotog/metaportalhome/core/Config.kt). The text in `@SerialName` is what people write in the YAML:
 
 ```kotlin
 @SerialName("porto") PORTO,
 ```
 
-**2. Draw it.** Create `Porto.kt`. A background is a function from the sun and a width in pixels to a picture. [Sketch.kt](../app/src/main/kotlin/net/ruippeixotog/metaportaldash/ui/Sketch.kt) has the parts that scenes share:
+**2. Draw it.** Create `Porto.kt`. A background is a function from the sun and a width in pixels to a picture. [Sketch.kt](../app/src/main/kotlin/net/ruippeixotog/metaportalhome/ui/Sketch.kt) has the parts that scenes share:
 
 - `Phases` holds the colours for seven times of day and blends between them.
 - `Shades` is one set of colours. `sky`, `glow`, `glint`, `lamp` and `stars` are used by the shared parts, and `tones` are your scene's own.
@@ -323,7 +323,7 @@ private class Porto(canvas: Canvas, s: Shades, sun: Sun) : Sketch(canvas, s, sun
 }
 ```
 
-**3. List it.** Add a line to `Background.scene` in [Backdrop.kt](../app/src/main/kotlin/net/ruippeixotog/metaportaldash/ui/Backdrop.kt). The build fails until you do:
+**3. List it.** Add a line to `Background.scene` in [Backdrop.kt](../app/src/main/kotlin/net/ruippeixotog/metaportalhome/ui/Backdrop.kt). The build fails until you do:
 
 ```kotlin
 Background.PORTO -> Scene("Porto", ::porto)
@@ -341,7 +341,7 @@ What makes a scene work behind the widgets:
 
 A photo works too: skip `Phases`, and have your function return a scaled bitmap chosen by `sun.height`, `sun.rising` and `sun.dark`. Use one you have the right to share.
 
-The colours of cards and text are the two palettes in [Theme.kt](../app/src/main/kotlin/net/ruippeixotog/metaportaldash/ui/Theme.kt), shared by all backgrounds.
+The colours of cards and text are the two palettes in [Theme.kt](../app/src/main/kotlin/net/ruippeixotog/metaportalhome/ui/Theme.kt), shared by all backgrounds.
 
 ## Add a widget or a data source
 

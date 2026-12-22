@@ -7,10 +7,10 @@ plugins {
 }
 
 android {
-    namespace = "net.ruippeixotog.metaportaldash"
+    namespace = "net.ruippeixotog.metaportalhome"
     compileSdk = 35
     defaultConfig {
-        applicationId = "net.ruippeixotog.metaportaldash"
+        applicationId = "net.ruippeixotog.metaportalhome"
         minSdk = 28
         // Portal runs Android 10.
         targetSdk = 29
