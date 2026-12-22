@@ -252,10 +252,10 @@ Press the gear at the bottom right.
 
 | Setting | What it does |
 | --- | --- |
-| Sources | The state of each source, with **Sign in**, **Sign out** and **Calendars** |
+| Sources | The state of each source that needs a sign-in, with **Sign in**, **Sign out** and **Calendars** |
 | Size | Makes everything smaller or larger. The Portal Mini starts on **Large** |
 | Background | Overrides the layout's `background` on this device |
-| Time of day | Shows the background at another time for two minutes |
+| Time of day | **Auto** follows the sun. Any other choice keeps that look, including light or dark cards, until you change it |
 | Layout address | Where to read the layout from. Leave it empty to use the file sent over USB |
 
 These choices, the sign-ins and the calendars you picked stay on the device and are not written to the YAML file.
@@ -311,7 +311,7 @@ private class Porto(canvas: Canvas, s: Shades, sun: Sun) : Sketch(canvas, s, sun
 Background.PORTO -> Scene("Porto", ::porto)
 ```
 
-The settings entry, its preview, and the changes through the day follow from that line. Use **Settings → Time of day** to check each phase.
+The settings entry, its preview, and the changes through the day follow from that line. Use **Settings → Time of day** to check each phase, then go back to **Auto**.
 
 What makes a scene work behind the widgets:
 

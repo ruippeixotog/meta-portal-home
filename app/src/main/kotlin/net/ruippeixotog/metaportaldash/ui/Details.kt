@@ -419,7 +419,8 @@ private fun SettingsDetail(settings: Settings, layout: Layout, background: Backg
     Column(Modifier.width(760.dp).verticalScroll(rememberScrollState())) {
         Heading("Settings")
         engine.config.sources.keys.forEach { key ->
-            val status = engine.status(key)?.collectAsState()?.value
+            // Sources without a sign-in have nothing to set.
+            val status = (engine.status(key) ?: return@forEach).collectAsState().value
             Row(Modifier.fillMaxWidth().heightIn(min = 68.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Words(engine.name(key), Type.title)
@@ -428,11 +429,10 @@ private fun SettingsDetail(settings: Settings, layout: Layout, background: Backg
                         Status.CONNECTING -> "Connecting"
                         Status.OFFLINE -> "Can’t be reached, trying again"
                         Status.SIGN_IN -> "Not signed in"
-                        null -> "No sign-in needed"
                     }, Type.label, soft)
                 }
                 if (status == Status.ONLINE && key in engine.calendars) Pill("Calendars", modifier = Modifier.padding(end = 10.dp)) { open(Detail.Calendars(key)) }
-                if (status != null && !engine.config.demo) Pill(if (status == Status.SIGN_IN) "Sign in" else "Sign out", status == Status.SIGN_IN) {
+                if (!engine.config.demo) Pill(if (status == Status.SIGN_IN) "Sign in" else "Sign out", status == Status.SIGN_IN) {
                     if (status == Status.SIGN_IN) signIn(key) else engine.signOut(key)
                 }
             }
@@ -453,17 +453,17 @@ private fun SettingsDetail(settings: Settings, layout: Layout, background: Backg
                 }
             }
         }
-        val preview by settings.preview.collectAsState()
+        val fixedSun by settings.fixedSun.collectAsState()
         Words("Time of day", Type.title, modifier = Modifier.padding(top = 22.dp))
         val place = LocalPlace.current
         val sunText = remember(place) {
             val at = place?.let { p -> listOf(true, false).map { Sun.next(it, Instant.now(), p)?.clock() } }
-            if (at == null || null in at) "Light from 08:00 to 18:00" else "Follows the sun: up at ${at[0]}, down at ${at[1]}"
+            if (at == null || null in at) "Auto is light from 08:00 to 18:00" else "Auto follows the sun: up at ${at[0]}, down at ${at[1]}"
         }
-        Words("$sunText. Try another for two minutes", Type.label, soft, Modifier.padding(bottom = 10.dp))
+        Words(sunText, Type.label, soft, Modifier.padding(bottom = 10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("Now" to null, "Sunrise" to Sun(1.0, true), "Day" to Sun(40.0, false), "Golden" to Sun(5.0, false), "Sunset" to Sun(1.0, false), "Dusk" to Sun(-4.0, false), "Night" to Sun(-30.0, false))
-                .forEach { (name, value) -> Pill(name, preview == value) { settings.preview.value = value } }
+            listOf("Auto" to null, "Sunrise" to Sun(1.0, true), "Day" to Sun(40.0, false), "Golden" to Sun(5.0, false), "Sunset" to Sun(1.0, false), "Dusk" to Sun(-4.0, false), "Night" to Sun(-30.0, false))
+                .forEach { (name, value) -> Pill(name, fixedSun == value) { settings.setFixedSun(value) } }
         }
         Words("Layout address", Type.title, modifier = Modifier.padding(top = 26.dp))
         Words("Leave empty to use the file sent over USB", Type.label, soft, Modifier.padding(bottom = 10.dp))

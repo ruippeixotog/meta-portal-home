@@ -69,9 +69,8 @@ fun App(engine: Engine, settings: Settings, layout: Layout, browse: (String) -> 
     val place = house.takeUnless { config.demo }
     val chosen by settings.background.collectAsState()
     val background = chosen ?: config.background
-    val preview by settings.preview.collectAsState()
-    LaunchedEffect(preview) { if (preview != null) { delay(120_000); settings.preview.value = null } }
-    val sun = preview ?: sunFor(config.theme, place?.let { Sun.at(now.toInstant(), it) } ?: if (time.hour in 8..17) NOON else MIDNIGHT)
+    val fixedSun by settings.fixedSun.collectAsState()
+    val sun = fixedSun ?: sunFor(config.theme, place?.let { Sun.at(now.toInstant(), it) } ?: if (time.hour in 8..17) NOON else MIDNIGHT)
     val dark = sun.dark
     val night = between(time, LocalTime.parse(config.idle.nightFrom), LocalTime.parse(config.idle.nightTo))
     var detail by remember(engine) { mutableStateOf<Detail?>(null) }

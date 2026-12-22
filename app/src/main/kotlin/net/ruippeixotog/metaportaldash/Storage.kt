@@ -91,8 +91,10 @@ class Settings(context: Context) {
     /** Where the house is, as Home Assistant last gave it. */
     val place = MutableStateFlow(prefs.getString("place", null)?.split(',')?.mapNotNull { it.toDoubleOrNull() }?.takeIf { it.size == 2 }?.let { Place(it[0], it[1]) })
 
-    /** A time of day being tried out. */
-    val preview = MutableStateFlow<Sun?>(null)
+    /** The time of day chosen on this device, or null to follow the sun. */
+    val fixedSun = MutableStateFlow(prefs.getString("sun", null)?.split(',')?.let { (height, rising) -> Sun(height.toDouble(), rising.toBoolean()) })
+
+    fun setFixedSun(value: Sun?) { fixedSun.value = value; prefs.edit().putString("sun", value?.let { "${it.height},${it.rising}" }).apply() }
 
     fun setBackground(value: Background) { background.value = value; prefs.edit().putString("background", value.name).apply() }
     fun setPlace(value: Place) { if (value != place.value) { place.value = value; prefs.edit().putString("place", "${value.latitude},${value.longitude}").apply() } }
