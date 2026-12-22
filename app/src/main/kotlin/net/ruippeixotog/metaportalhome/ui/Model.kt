@@ -5,6 +5,7 @@ import androidx.compose.material.icons.rounded.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -23,6 +24,7 @@ import net.ruippeixotog.metaportalhome.core.text
 import net.ruippeixotog.metaportalhome.Engine
 import net.ruippeixotog.metaportalhome.HomeApp
 import net.ruippeixotog.metaportalhome.LoginPage
+import net.ruippeixotog.metaportalhome.Settings
 import kotlinx.serialization.json.JsonPrimitive
 import java.time.Duration
 import java.time.Instant
@@ -47,7 +49,7 @@ sealed interface Detail {
     data class Event(val event: CalendarEvent) : Detail
     data class Stock(val source: String, val ref: StockRef) : Detail
     data class SignInCode(val code: DeviceCode) : Detail
-    data class Calendars(val source: String) : Detail
+    data class Calendars(val key: String, val widget: WidgetConfig.Calendar) : Detail
     data class SignInForm(val name: String) : Detail
     data class SignInPage(val page: LoginPage) : Detail
     data object Settings : Detail
@@ -58,6 +60,19 @@ val LocalHome = staticCompositionLocalOf<HomeApp> { error("No home app") }
 val LocalPlace = staticCompositionLocalOf<Place?> { null }
 val LocalOpen = staticCompositionLocalOf<(Detail?) -> Unit> { {} }
 val LocalSignIn = staticCompositionLocalOf<(String) -> Unit> { {} }
+
+val LocalSettings = staticCompositionLocalOf<Settings> { error("No settings") }
+
+/** The events a calendar widget shows, or null until they are first read. */
+@Composable
+fun calendarEvents(widget: WidgetConfig.Calendar): List<CalendarEvent>? {
+    val engine = LocalEngine.current
+    val source = engine.calendars.getValue(widget.source)
+    val events by source.events.collectAsState()
+    val calendars by source.calendars.collectAsState()
+    val picks by LocalSettings.current.calendars.collectAsState()
+    return remember(engine, widget, events, calendars, picks) { events?.let { engine.calendarChoice(widget, picks).filter(it, calendars) } }
+}
 
 @Composable
 fun home(source: String): HomeSource = LocalEngine.current.homes.getValue(source)

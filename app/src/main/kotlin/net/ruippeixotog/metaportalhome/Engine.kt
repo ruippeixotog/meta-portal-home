@@ -1,6 +1,7 @@
 package net.ruippeixotog.metaportalhome
 
 import net.ruippeixotog.metaportalhome.core.AuthException
+import net.ruippeixotog.metaportalhome.core.CalendarChoice
 import net.ruippeixotog.metaportalhome.core.CalendarSource
 import net.ruippeixotog.metaportalhome.core.DashboardConfig
 import net.ruippeixotog.metaportalhome.core.DemoCalendar
@@ -28,6 +29,7 @@ import net.ruippeixotog.metaportalhome.core.Token
 import net.ruippeixotog.metaportalhome.core.TokenStore
 import net.ruippeixotog.metaportalhome.core.WidgetConfig
 import net.ruippeixotog.metaportalhome.core.YahooStocks
+import net.ruippeixotog.metaportalhome.core.calendarKey
 import net.ruippeixotog.metaportalhome.core.num
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -38,7 +40,10 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -100,8 +105,13 @@ class Engine(val config: DashboardConfig, private val http: OkHttpClient, privat
             }
             is SourceConfig.GoogleCalendar -> {
                 val service = OAuthService.google(source.clientId, source.clientSecret).also { services[key] = it }
-                calendars[key] = if (config.demo) DemoCalendar() else
-                    GoogleCalendar(http, Session(http, service, tokenKey(key), tokens), chosen = settings.calendars).also { scope.launch { it.run() } }
+                val shown = widgets.filterIsInstance<WidgetConfig.Calendar>().filter { it.source == key }
+                // Without a widget, the idle clock still shows the next event.
+                fun choices(picks: Map<String, Map<String, Boolean>>) = shown.map { calendarChoice(it, picks) }.ifEmpty { listOf(CalendarChoice()) }
+                calendars[key] = if (config.demo) DemoCalendar() else GoogleCalendar(
+                    http, Session(http, service, tokenKey(key), tokens), defaults = settings.calendarDefaults,
+                    choices = settings.calendars.map(::choices).stateIn(scope, SharingStarted.Eagerly, choices(settings.calendars.value)),
+                ).also { scope.launch { it.run() } }
             }
             is SourceConfig.Stocks -> {
                 val symbols = widgets.filterIsInstance<WidgetConfig.Stocks>().filter { it.source == key }.flatMap { w -> w.symbols.map { it.symbol } }.toSet()
@@ -122,6 +132,10 @@ class Engine(val config: DashboardConfig, private val http: OkHttpClient, privat
             }
         }
     }
+
+    /** What a calendar widget shows, given the [picks] made on this device. */
+    fun calendarChoice(widget: WidgetConfig.Calendar, picks: Map<String, Map<String, Boolean>>) =
+        CalendarChoice(widget.calendars, picks[config.calendarKey(widget)].orEmpty())
 
     /** Tokens belong to an address, so that pointing a source elsewhere asks for a new sign-in. */
     private fun tokenKey(key: String) = when (val s = config.sources.getValue(key)) {

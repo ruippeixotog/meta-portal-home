@@ -18,6 +18,7 @@ import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import okhttp3.mockwebserver.RecordedRequest
 import java.io.File
+import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.util.concurrent.CopyOnWriteArrayList
@@ -136,10 +137,32 @@ class HistoryTest {
         assertTrue(GoogleCalendar.info(calendar, emptyMap()).shown)
         assertTrue(!GoogleCalendar.info(calendar, mapOf("a" to false)).shown)
     }
+
+    @Test fun `each widget chooses its calendars`() {
+        val calendars = listOf(CalendarInfo("a", "A", 0, true), CalendarInfo("b", "B", 0, false))
+        fun shown(choice: CalendarChoice) = calendars.filter(choice::shows).map { it.id }
+        assertEquals(listOf("a"), shown(CalendarChoice()))
+        assertEquals(listOf("b"), shown(CalendarChoice(names = listOf("B"))))
+        assertEquals(listOf("a", "b"), shown(CalendarChoice(names = listOf("B"), picks = mapOf("a" to true))))
+
+        // One meeting, in both calendars.
+        val meeting = CalendarEvent("1", "Meeting", Instant.EPOCH, Instant.EPOCH.plusSeconds(3600), false, "", "", 0)
+        val events = listOf(meeting.copy(calendarId = "a"), meeting.copy(calendarId = "b"))
+        assertEquals(listOf("a"), CalendarChoice(picks = mapOf("b" to true)).filter(events, calendars).map { it.calendarId })
+        assertEquals(listOf("b"), CalendarChoice(picks = mapOf("a" to false, "b" to true)).filter(events, calendars).map { it.calendarId })
+    }
+
+    @Test fun `calendar widgets have keys of their own`() {
+        fun page(title: String) = PageConfig(title, widgets = listOf(
+            WidgetConfig.Calendar(listOf(0, 0), listOf(1, 1), "c"), WidgetConfig.Calendar(listOf(1, 0), listOf(1, 1), "c", CalendarView.WEEK)))
+        val config = DashboardConfig(pages = listOf(page("One"), page("Two")))
+        assertEquals(listOf("c/today/0", "c/week/0", "c/today/1", "c/week/1"),
+            config.pages.flatMap { it.widgets }.map { config.calendarKey(it as WidgetConfig.Calendar) })
+    }
 }
 
 class BirthdayTest {
-    private fun read(chosen: Map<String, Boolean>): Pair<List<CalendarEvent>, List<CalendarInfo>> = runBlocking {
+    private fun read(vararg chosen: Map<String, Boolean>): Pair<List<CalendarEvent>, List<CalendarInfo>> = runBlocking {
         val day = LocalDate.now()
         val server = MockWebServer()
         server.dispatcher = object : Dispatcher() {
@@ -151,7 +174,7 @@ class BirthdayTest {
         server.start()
         val store = MemoryStore().apply { put("k", Token("r", "a", Long.MAX_VALUE)) }
         val http = OkHttpClient()
-        val source = GoogleCalendar(http, Session(http, OAuthService("x", "x", "x"), "k", store), api = server.url("/v3").toString(), chosen = kotlinx.coroutines.flow.MutableStateFlow(chosen))
+        val source = GoogleCalendar(http, Session(http, OAuthService("x", "x", "x"), "k", store), api = server.url("/v3").toString(), choices = kotlinx.coroutines.flow.MutableStateFlow(chosen.map { CalendarChoice(picks = it) }))
         (source.read() to source.calendars.value).also { server.shutdown() }
     }
 
@@ -161,6 +184,7 @@ class BirthdayTest {
         assertEquals(listOf("Birthdays", "Me"), calendars.map { it.name })
         assertEquals(listOf("Trip"), read(mapOf("birthdays" to false)).first.map { it.title })
         assertEquals(listOf("Ana"), read(mapOf("me" to false, "birthdays" to true)).first.map { it.title })
+        assertEquals(setOf("Ana", "Trip"), read(mapOf("me" to false), mapOf("birthdays" to false)).first.map { it.title }.toSet())
     }
 }
 

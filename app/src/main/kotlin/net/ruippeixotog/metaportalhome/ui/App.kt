@@ -91,6 +91,7 @@ fun App(engine: Engine, settings: Settings, layout: Layout, home: HomeApp, brows
     CompositionLocalProvider(
         LocalPalette provides if (dark) Dark else Light,
         LocalEngine provides engine,
+        LocalSettings provides settings,
         LocalPlace provides place,
         LocalHome provides home,
         LocalOpen provides { detail = it },
@@ -183,7 +184,10 @@ private fun Sheet(detail: Detail?, close: () -> Unit, content: @Composable (Deta
 private fun Idle(engine: Engine, night: Boolean, wake: () -> Unit) {
     val now by rememberNow()
     val weather = remember(engine) { engine.config.pages.flatMap { it.widgets }.filterIsInstance<WidgetConfig.Weather>().firstOrNull() }
-    val calendar = engine.calendars.values.firstOrNull()
+    val calendar = remember(engine) {
+        engine.config.pages.flatMap { it.widgets }.filterIsInstance<WidgetConfig.Calendar>().firstOrNull()
+            ?: engine.calendars.keys.firstOrNull()?.let { WidgetConfig.Calendar(listOf(0, 0), listOf(1, 1), it) }
+    }
     val step = now.minute % 8
     val ink = if (night) Color(0xFF8C6A45) else Color(0xFFF2F0EA)
     val soft = if (night) Color(0xFF5F4A33) else Color(0xFF9DA7A8)
@@ -201,7 +205,7 @@ private fun Idle(engine: Engine, night: Boolean, wake: () -> Unit) {
                             }
                         }
                     }
-                    val events = calendar?.events?.collectAsState()?.value
+                    val events = calendar?.let { calendarEvents(it) }
                     events?.firstOrNull { !it.allDay && it.start > now.toInstant() && it.on(now.toLocalDate(), ZoneId.systemDefault()) }?.let {
                         Words("${it.start.clock()}  ${it.title}", type(26.sp), ink, Modifier.widthIn(max = 560.dp))
                     }

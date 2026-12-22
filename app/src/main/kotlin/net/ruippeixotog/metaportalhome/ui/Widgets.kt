@@ -481,16 +481,13 @@ private fun RatesWidget(w: WidgetConfig.EnergyRates, modifier: Modifier) {
 
 @Composable
 private fun CalendarWidget(w: WidgetConfig.Calendar, modifier: Modifier) {
-    val source = LocalEngine.current.calendars.getValue(w.source)
-    val all by source.events.collectAsState()
-    val events = all?.filter { w.calendars.isEmpty() || it.calendar in w.calendars }
+    val events = calendarEvents(w)
     val now by rememberNow()
-    if (w.view == CalendarView.WEEK) WeekView(events, now.toLocalDate(), now.toInstant(), modifier) else ListView(w.source, events, if (w.view == CalendarView.AGENDA) 7 else 2, now.toLocalDate(), now.toInstant(), modifier)
+    if (w.view == CalendarView.WEEK) WeekView(w, events, now.toLocalDate(), now.toInstant(), modifier) else ListView(w, events, if (w.view == CalendarView.AGENDA) 7 else 2, now.toLocalDate(), now.toInstant(), modifier)
 }
 
 @Composable
-private fun ListView(source: String, events: List<CalendarEvent>?, days: Int, today: LocalDate, now: Instant, modifier: Modifier) {
-    val open = LocalOpen.current
+private fun ListView(w: WidgetConfig.Calendar, events: List<CalendarEvent>?, days: Int, today: LocalDate, now: Instant, modifier: Modifier) {
     Card(modifier, padding = 0.dp) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             for (i in 0 until days) {
@@ -507,9 +504,7 @@ private fun ListView(source: String, events: List<CalendarEvent>?, days: Int, to
                 item {
                     Row(Modifier.fillMaxWidth().padding(start = 4.dp, top = if (i == 0) 0.dp else 14.dp, bottom = 4.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
                         Words(title, Type.title)
-                        if (i == 0) Box(Modifier.press(depth = 0.88f) { open(Detail.Calendars(source)) }.size(36.dp).semantics { contentDescription = "Choose calendars" }, Alignment.Center) {
-                            Icon(Icons.Rounded.Tune, null, Modifier.size(20.dp), soft)
-                        }
+                        if (i == 0) ChooseCalendars(w)
                     }
                 }
                 if (whole.isNotEmpty()) item { Column { whole.forEach { AllDayRow(it) } } }
@@ -517,6 +512,16 @@ private fun ListView(source: String, events: List<CalendarEvent>?, days: Int, to
                 items(timed) { EventRow(it, now) }
             }
         }
+    }
+}
+
+/** Opens the choice of calendars for one widget. */
+@Composable
+private fun ChooseCalendars(w: WidgetConfig.Calendar, modifier: Modifier = Modifier) {
+    val open = LocalOpen.current
+    val key = LocalEngine.current.config.calendarKey(w)
+    Box(modifier.press(depth = 0.88f) { open(Detail.Calendars(key, w)) }.size(36.dp).semantics { contentDescription = "Choose calendars" }, Alignment.Center) {
+        Icon(Icons.Rounded.Tune, null, Modifier.size(20.dp), soft)
     }
 }
 
@@ -557,7 +562,7 @@ private fun EventRow(e: CalendarEvent, now: Instant) {
 }
 
 @Composable
-private fun WeekView(events: List<CalendarEvent>?, today: LocalDate, now: Instant, modifier: Modifier) {
+private fun WeekView(w: WidgetConfig.Calendar, events: List<CalendarEvent>?, today: LocalDate, now: Instant, modifier: Modifier) {
     val open = LocalOpen.current
     val p = LocalPalette.current
     Card(modifier, padding = 12.dp) {
@@ -582,6 +587,7 @@ private fun WeekView(events: List<CalendarEvent>?, today: LocalDate, now: Instan
                 }
             }
         }
+        ChooseCalendars(w, Modifier.align(Alignment.TopEnd).padding(4.dp))
     }
 }
 

@@ -73,18 +73,23 @@ class SecureTokens(context: Context) : TokenStore {
 class Settings(context: Context) {
     private val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
     private val picks = MapSerializer(String.serializer(), Boolean.serializer())
+    private val widgetPicks = MapSerializer(String.serializer(), picks)
 
     val layoutUrl = MutableStateFlow(prefs.getString("layout_url", "").orEmpty())
     /** Enlarges everything. The Mini has the same pixels on a smaller screen, so it starts larger. */
     val scale = MutableStateFlow(prefs.getFloat("scale", if (Build.MODEL.contains("Mini")) 1.12f else 1f))
 
-    /** Calendars shown or hidden by hand, by their ID. */
-    val calendars = MutableStateFlow(prefs.getString("calendars", null)?.let { runCatching { json.decodeFromString(picks, it) }.getOrNull() }.orEmpty())
+    /** Calendars shown or hidden for all widgets by earlier versions of the app, by their ID. Widgets start from these. */
+    val calendarDefaults = prefs.getString("calendars", null)?.let { runCatching { json.decodeFromString(picks, it) }.getOrNull() }.orEmpty()
 
-    fun showCalendar(id: String, shown: Boolean) {
-        calendars.value += id to shown
-        prefs.edit().putString("calendars", json.encodeToString(picks, calendars.value)).apply()
+    /** Calendars shown or hidden by hand in each widget, by the widget's key and the calendar's ID. */
+    val calendars = MutableStateFlow(prefs.getString("widget_calendars", null)?.let { runCatching { json.decodeFromString(widgetPicks, it) }.getOrNull() }.orEmpty())
+
+    fun showCalendar(widget: String, id: String, shown: Boolean) {
+        calendars.value += widget to (calendars.value[widget].orEmpty() + (id to shown))
+        prefs.edit().putString("widget_calendars", json.encodeToString(widgetPicks, calendars.value)).apply()
     }
+
     /** The background chosen on this device, or null for the layout's own. */
     val background = MutableStateFlow(prefs.getString("background", null)?.let { name -> Background.entries.find { it.name == name } })
 

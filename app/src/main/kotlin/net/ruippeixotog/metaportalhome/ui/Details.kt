@@ -53,7 +53,7 @@ fun DetailBody(detail: Detail, settings: Settings, layout: Layout, background: B
     is Detail.Event -> EventDetail(detail.event)
     is Detail.Stock -> StockDetail(detail)
     is Detail.SignInCode -> SignInCodeDetail(detail.code)
-    is Detail.Calendars -> CalendarsDetail(detail.source, settings)
+    is Detail.Calendars -> CalendarsDetail(detail, settings)
     is Detail.SignInForm -> SignInFormDetail(detail.name)
     is Detail.SignInPage -> SignInPageDetail(detail.page)
     Detail.Settings -> SettingsDetail(settings, layout, background, sun)
@@ -365,20 +365,21 @@ private fun StockDetail(d: Detail.Stock) {
 
 private fun amount2(n: Double) = String.format(java.util.Locale.UK, "%,.2f", n)
 
-/** Which calendars to show. */
+/** Which calendars one widget shows. */
 @Composable
-private fun CalendarsDetail(source: String, settings: Settings) {
-    val calendars by LocalEngine.current.calendars.getValue(source).calendars.collectAsState()
+private fun CalendarsDetail(d: Detail.Calendars, settings: Settings) {
+    val calendars by LocalEngine.current.calendars.getValue(d.widget.source).calendars.collectAsState()
     val picks by settings.calendars.collectAsState()
+    val choice = CalendarChoice(d.widget.calendars, picks[d.key].orEmpty())
     Column(Modifier.width(620.dp)) {
-        Heading("Calendars", "Shown on this device")
+        Heading("Calendars", "Shown in this widget, on this device")
         Column(Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState())) {
             calendars.forEach { c ->
-                val shown = picks[c.id] ?: c.shown
+                val shown = choice.shows(c)
                 Row(Modifier.fillMaxWidth().heightIn(min = 64.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(14.dp).clip(CircleShape).background(Color(c.color)))
                     Words(c.name, Type.title, if (shown) ink else soft, Modifier.weight(1f).padding(horizontal = 16.dp))
-                    Toggle(shown, "Show ${c.name}") { settings.showCalendar(c.id, it) }
+                    Toggle(shown, "Show ${c.name}") { settings.showCalendar(d.key, c.id, it) }
                 }
             }
         }
@@ -407,7 +408,6 @@ private fun SignInCodeDetail(code: DeviceCode) {
 
 @Composable
 private fun SettingsDetail(settings: Settings, layout: Layout, background: Background, sun: Sun) {
-    val open = LocalOpen.current
     val engine = LocalEngine.current
     val signIn = LocalSignIn.current
     val p = LocalPalette.current
@@ -431,7 +431,6 @@ private fun SettingsDetail(settings: Settings, layout: Layout, background: Backg
                         Status.SIGN_IN -> "Not signed in"
                     }, Type.label, soft)
                 }
-                if (status == Status.ONLINE && key in engine.calendars) Pill("Calendars", modifier = Modifier.padding(end = 10.dp)) { open(Detail.Calendars(key)) }
                 if (!engine.config.demo) Pill(if (status == Status.SIGN_IN) "Sign in" else "Sign out", status == Status.SIGN_IN) {
                     if (status == Status.SIGN_IN) signIn(key) else engine.signOut(key)
                 }

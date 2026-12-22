@@ -113,16 +113,16 @@ class DemoHome(config: DashboardConfig, private val zone: ZoneId = ZoneId.system
 
 class DemoCalendar(zone: ZoneId = ZoneId.systemDefault()) : CalendarSource {
     override val status = MutableStateFlow(Status.ONLINE)
-    override val calendars = MutableStateFlow(listOf(CalendarInfo("f", "Family", 0xFF5CC49A, true), CalendarInfo("p", "Personal", 0xFFF08BA6, true), CalendarInfo("w", "Work", 0xFF6EA8FE, true)))
+    override val calendars = MutableStateFlow(listOf(CalendarInfo("Family", "Family", 0xFF5CC49A, true), CalendarInfo("Personal", "Personal", 0xFFF08BA6, true), CalendarInfo("Work", "Work", 0xFF6EA8FE, true)))
     override val events = MutableStateFlow<List<CalendarEvent>?>(run {
         val today = LocalDate.now(zone)
         fun event(day: Long, from: String, to: String, title: String, calendar: String, color: Long, place: String? = null, guests: List<String> = emptyList()) = CalendarEvent(
             "$day$title", title, today.plusDays(day).atTime(java.time.LocalTime.parse(from)).atZone(zone).toInstant(),
-            today.plusDays(day).atTime(java.time.LocalTime.parse(to)).atZone(zone).toInstant(), false, calendar, color, place, null, guests)
+            today.plusDays(day).atTime(java.time.LocalTime.parse(to)).atZone(zone).toInstant(), false, calendar, calendar, color, place, null, guests)
         val blue = 0xFF6EA8FE; val green = 0xFF5CC49A; val pink = 0xFFF08BA6
         listOf(
-            CalendarEvent("trip", "Sample holiday", today.plusDays(2).atStartOfDay(zone).toInstant(), today.plusDays(5).atStartOfDay(zone).toInstant(), true, "Family", green),
-            CalendarEvent("day", "Sample birthday", today.atStartOfDay(zone).toInstant(), today.plusDays(1).atStartOfDay(zone).toInstant(), true, "Family", green),
+            CalendarEvent("trip", "Sample holiday", today.plusDays(2).atStartOfDay(zone).toInstant(), today.plusDays(5).atStartOfDay(zone).toInstant(), true, "Family", "Family", green),
+            CalendarEvent("day", "Sample birthday", today.atStartOfDay(zone).toInstant(), today.plusDays(1).atStartOfDay(zone).toInstant(), true, "Family", "Family", green),
             event(0, "09:30", "10:00", "Team stand-up", "Work", blue, guests = listOf("Alex", "Sam")),
             event(0, "13:00", "14:00", "Lunch with Alex", "Personal", pink, "Corner Café"),
             event(0, "16:00", "17:00", "Design review", "Work", blue, "Room 2", listOf("Alex", "Sam", "Kim")),

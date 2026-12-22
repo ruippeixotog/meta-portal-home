@@ -29,6 +29,7 @@ data class CalendarEvent(
     val end: Instant,
     val allDay: Boolean,
     val calendar: String,
+    val calendarId: String,
     val color: Long,
     val location: String? = null,
     val description: String? = null,
@@ -39,23 +40,38 @@ data class CalendarEvent(
         start < day.plusDays(1).atStartOfDay(zone).toInstant() && end > day.atStartOfDay(zone).toInstant()
 }
 
-/** One of the account's calendars, and whether its events are shown. */
+/** One of the account's calendars, and whether its events are shown by widgets that make no choice about it. */
 data class CalendarInfo(val id: String, val name: String, val color: Long, val shown: Boolean)
+
+/** The calendars one widget shows: those in [picks] by their ID, then those called [names], or the account's own choice when there are none. */
+data class CalendarChoice(val names: List<String> = emptyList(), val picks: Map<String, Boolean> = emptyMap()) {
+    fun shows(calendar: CalendarInfo): Boolean = picks[calendar.id] ?: if (names.isEmpty()) calendar.shown else calendar.name in names
+
+    /** The widget's part of a source's [events]. A meeting in several of its calendars is listed once. */
+    fun filter(events: List<CalendarEvent>, calendars: List<CalendarInfo>): List<CalendarEvent> {
+        val ids = calendars.filter(::shows).map { it.id }.toSet()
+        return events.filter { it.calendarId in ids }.distinctBy { it.id to it.start }
+    }
+}
 
 interface CalendarSource {
     val status: StateFlow<Status>
-    /** Events from the start of today, for eight days, in order. Null until first read. */
+    /**
+     * Events from the start of today, for eight days, in order. Null until first read. They cover the calendars of every widget, and repeat a meeting
+     * for each calendar it is in, so they are shown through [CalendarChoice.filter].
+     */
     val events: StateFlow<List<CalendarEvent>?>
     val calendars: StateFlow<List<CalendarInfo>>
 }
 
-/** Google Calendar, read every [EVERY_MS]. Shows the calendars ticked in Google Calendar, except where [chosen] says otherwise. */
+/** Google Calendar, read every [EVERY_MS]. Reads the calendars that at least one of [choices] shows. [defaults] replaces what is ticked in Google Calendar, by calendar ID. */
 class GoogleCalendar(
     private val http: OkHttpClient,
     private val session: Session,
     private val zone: ZoneId = ZoneId.systemDefault(),
     private val api: String = "https://www.googleapis.com/calendar/v3",
-    private val chosen: StateFlow<Map<String, Boolean>> = MutableStateFlow(emptyMap()),
+    private val defaults: Map<String, Boolean> = emptyMap(),
+    private val choices: StateFlow<List<CalendarChoice>> = MutableStateFlow(listOf(CalendarChoice())),
 ) : CalendarSource {
     override val status = MutableStateFlow(if (session.signedIn) Status.CONNECTING else Status.SIGN_IN)
     override val events = MutableStateFlow<List<CalendarEvent>?>(null)
@@ -71,11 +87,11 @@ class GoogleCalendar(
                 delay(500)
                 continue
             }
-            val used = chosen.value
+            val used = choices.value
             try {
                 events.value = read()
                 status.value = Status.ONLINE
-                withTimeoutOrNull(EVERY_MS) { chosen.first { it != used } }
+                withTimeoutOrNull(EVERY_MS) { choices.first { it != used } }
             } catch (_: AuthException) {
             } catch (_: IOException) {
                 status.value = Status.OFFLINE
@@ -87,23 +103,23 @@ class GoogleCalendar(
     suspend fun read(): List<CalendarEvent> = coroutineScope {
         val from = LocalDate.now(zone).atStartOfDay(zone).toInstant()
         val to = LocalDate.now(zone).plusDays(8).atStartOfDay(zone).toInstant()
-        val picks = chosen.value
-        val all = pages("$api/users/me/calendarList", emptyMap()).map { it to info(it, picks) }
+        val wanted = choices.value
+        fun shown(calendar: CalendarInfo) = wanted.any { it.shows(calendar) }
+        val all = pages("$api/users/me/calendarList", emptyMap()).map { it to info(it, defaults) }
         val main = all.firstOrNull { (it.first["primary"] as? JsonPrimitive)?.booleanOrNull == true }?.second
-        val birthdays = main?.let { CalendarInfo(BIRTHDAYS, "Birthdays", 0xFFF2A0B5, picks[BIRTHDAYS] ?: it.shown) }
+        val birthdays = main?.let { CalendarInfo(BIRTHDAYS, "Birthdays", 0xFFF2A0B5, defaults[BIRTHDAYS] ?: it.shown) }
         calendars.value = (all.map { it.second } + listOfNotNull(birthdays)).sortedBy { it.name.lowercase() }
-        all.filter { (_, it) -> it.shown || it == main && birthdays?.shown == true }
+        val withBirthdays = birthdays != null && shown(birthdays)
+        all.filter { (_, it) -> shown(it) || it == main && withBirthdays }
             .map { (calendar, info) ->
                 async {
                     events(calendar, from, to).mapNotNull { (event, birthday) ->
-                        if (!birthday || birthdays == null) event.takeIf { info.shown }
-                        else event.copy(calendar = birthdays.name, color = birthdays.color).takeIf { birthdays.shown }
+                        if (!birthday || birthdays == null) event.takeIf { shown(info) }
+                        else event.copy(calendar = birthdays.name, calendarId = birthdays.id, color = birthdays.color).takeIf { withBirthdays }
                     }
                 }
             }
             .awaitAll().flatten()
-            // The same meeting appears in each calendar invited to it.
-            .distinctBy { it.id to it.start }
             .sortedWith(compareBy({ !it.allDay }, { it.start }))
     }
 
@@ -147,9 +163,9 @@ class GoogleCalendar(
         private fun name(calendar: JsonObject) = calendar.str("summaryOverride") ?: calendar.str("summary").orEmpty()
         private fun color(calendar: JsonObject) = calendar.str("backgroundColor")?.removePrefix("#")?.toLongOrNull(16)?.or(0xFF000000) ?: 0xFF7BA7F7
 
-        fun info(calendar: JsonObject, chosen: Map<String, Boolean>): CalendarInfo {
+        fun info(calendar: JsonObject, defaults: Map<String, Boolean>): CalendarInfo {
             val id = calendar.str("id").orEmpty()
-            return CalendarInfo(id, name(calendar), color(calendar), chosen[id] ?: ((calendar["selected"] as? JsonPrimitive)?.booleanOrNull == true))
+            return CalendarInfo(id, name(calendar), color(calendar), defaults[id] ?: ((calendar["selected"] as? JsonPrimitive)?.booleanOrNull == true))
         }
 
         fun parseEvent(o: JsonObject, calendar: JsonObject, zone: ZoneId): CalendarEvent? {
@@ -167,6 +183,7 @@ class GoogleCalendar(
                 end = time("end") ?: return null,
                 allDay = allDay,
                 calendar = name(calendar),
+                calendarId = calendar.str("id").orEmpty(),
                 color = color(calendar),
                 location = o.str("location"),
                 description = o.str("description")?.replace(Regex("<br ?/?>|</p>"), "\n")?.replace(Regex("<[^>]+>"), "")

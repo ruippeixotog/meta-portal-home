@@ -167,7 +167,7 @@ sealed interface WidgetConfig {
     data class Calendar(
         override val at: List<Int>, override val size: List<Int>, override val source: String,
         val view: CalendarView = CalendarView.TODAY,
-        /** Names of the calendars to show; every calendar ticked in Google Calendar when empty. */
+        /** Names of the calendars to start with; every calendar ticked in Google Calendar when empty. */
         val calendars: List<String> = emptyList(),
     ) : WidgetConfig
 
@@ -176,6 +176,15 @@ sealed interface WidgetConfig {
         override val at: List<Int>, override val size: List<Int>, override val source: String,
         val symbols: List<StockRef>, val title: String = "Markets",
     ) : WidgetConfig
+}
+
+/**
+ * Names a calendar widget in the device's settings: by source, view, and its place among the widgets that share both. Moving or resizing the widget
+ * keeps the name. Widgets are compared by identity, as those on different pages can be equal.
+ */
+fun DashboardConfig.calendarKey(widget: WidgetConfig.Calendar): String {
+    val alike = pages.flatMap { it.widgets }.filterIsInstance<WidgetConfig.Calendar>().filter { it.source == widget.source && it.view == widget.view }
+    return "${widget.source}/${widget.view.name.lowercase()}/${alike.indexOfFirst { it === widget }}"
 }
 
 class ConfigException(message: String) : Exception(message)

@@ -169,7 +169,7 @@ All of them need `at` and `size`, and all but the clock need `source`. Where `na
 | `calendar` | Google Calendar events | `view`, `calendars`. See below |
 | `stocks` | Prices and the day's change | `symbols` (required, each with `symbol` and an optional `name`), `title` (`Markets` by default) |
 
-`calendar` has three views: `today` (the default), `agenda` for the next seven days in one list, and `week` for a column per day, which suits a whole page. `calendars` narrows one widget to some calendars, by their exact names. They must also be turned on in **Settings → Calendars**.
+`calendar` has three views: `today` (the default), `agenda` for the next seven days in one list, and `week` for a column per day, which suits a whole page. `calendars` gives the calendars one widget starts with, by their exact names. The sliders icon on the widget changes them on the device.
 
 ![A page of lights, sensors, a thermostat, switches and actions, with sample data](images/rooms.jpg)
 
@@ -227,7 +227,7 @@ Send the layout, press the **Google Calendar** card and follow the screen. The a
 
 ### 5. Choose the calendars
 
-Press the sliders icon on the calendar widget, or open **Settings → Calendars**. The list starts with the calendars ticked in Google Calendar, and your choices apply to this device only. Birthdays are listed separately, although Google keeps them in the main calendar.
+Press the sliders icon on a calendar widget. Each widget has its own list, which starts with the calendars ticked in Google Calendar, or those the layout names for that widget. Your choices apply to this device only. The idle clock follows the first calendar widget in the layout. Birthdays are listed separately, although Google keeps them in the main calendar.
 
 Events are read every 30 seconds. Invitations you declined are left out.
 
@@ -253,7 +253,7 @@ Press the gear at the bottom right.
 
 | Setting | What it does |
 | --- | --- |
-| Sources | The state of each source that needs a sign-in, with **Sign in**, **Sign out** and **Calendars** |
+| Sources | The state of each source that needs a sign-in, with **Sign in** and **Sign out** |
 | Home app | Makes the dashboard the Portal's home screen. See [Make it the home screen](#make-it-the-home-screen) |
 | Size | Makes everything smaller or larger. The Portal Mini starts on **Large** |
 | Background | Overrides the layout's `background` on this device |
@@ -360,6 +360,6 @@ Run the tests with `./gradlew :core:test`. They also check the complete examples
 | `adb push` says the folder doesn't exist | Open the app once, then try again |
 | "Can’t be reached, trying again" | Open the Home Assistant address in the Portal's own browser. A name that only works over a VPN won't work unless the Portal is on it |
 | A widget shows `—` | The entity's name is wrong, or it is unavailable in Home Assistant |
-| Google sign-in works but no events appear | The Calendar API may not be enabled in the client's project, or no calendar is turned on in **Settings → Calendars** |
+| Google sign-in works but no events appear | The Calendar API may not be enabled in the client's project, or no calendar is turned on under the widget's sliders icon |
 | Google asks for a sign-in every week | The project is still in **Testing**. Publish it to **In production** |
 | The sunrise and sunset times are wrong | Check the location of the **Home** zone in Home Assistant, and the Portal's time zone |
