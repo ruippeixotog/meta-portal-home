@@ -21,6 +21,7 @@ import net.ruippeixotog.metaportaldash.core.str
 import net.ruippeixotog.metaportaldash.core.strings
 import net.ruippeixotog.metaportaldash.core.text
 import net.ruippeixotog.metaportaldash.Engine
+import net.ruippeixotog.metaportaldash.HomeApp
 import net.ruippeixotog.metaportaldash.LoginPage
 import kotlinx.serialization.json.JsonPrimitive
 import java.time.Duration
@@ -53,6 +54,7 @@ sealed interface Detail {
 }
 
 val LocalEngine = staticCompositionLocalOf<Engine> { error("No engine") }
+val LocalHome = staticCompositionLocalOf<HomeApp> { error("No home app") }
 val LocalPlace = staticCompositionLocalOf<Place?> { null }
 val LocalOpen = staticCompositionLocalOf<(Detail?) -> Unit> { {} }
 val LocalSignIn = staticCompositionLocalOf<(String) -> Unit> { {} }

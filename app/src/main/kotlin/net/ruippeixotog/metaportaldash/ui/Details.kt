@@ -437,6 +437,16 @@ private fun SettingsDetail(settings: Settings, layout: Layout, background: Backg
                 }
             }
         }
+        val home = LocalHome.current
+        val isHome by home.active.collectAsState()
+        val blocked by home.blocked.collectAsState()
+        Row(Modifier.fillMaxWidth().heightIn(min = 68.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Words("Home app", Type.title)
+                Words(if (blocked && !isHome) "Android was told not to ask again. The guide shows how to turn this on over USB" else "Opens when the Portal starts, and in place of its home screen", Type.label, soft)
+            }
+            Toggle(isHome, "Home app", home::set)
+        }
         Words("Size", Type.title, modifier = Modifier.padding(top = 18.dp, bottom = 10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             listOf("Small" to 0.9f, "Standard" to 1f, "Large" to 1.12f, "Larger" to 1.25f).forEach { (name, value) -> Pill(name, abs(scale - value) < 0.01f) { settings.setScale(value) } }

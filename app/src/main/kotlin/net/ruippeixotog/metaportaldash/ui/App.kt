@@ -16,6 +16,7 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Icon
@@ -24,6 +25,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
@@ -38,6 +40,7 @@ import net.ruippeixotog.metaportaldash.core.ThemeMode
 import net.ruippeixotog.metaportaldash.core.WidgetConfig
 import net.ruippeixotog.metaportaldash.core.num
 import net.ruippeixotog.metaportaldash.Engine
+import net.ruippeixotog.metaportaldash.HomeApp
 import net.ruippeixotog.metaportaldash.Layout
 import net.ruippeixotog.metaportaldash.Settings
 import kotlinx.coroutines.delay
@@ -58,7 +61,7 @@ private fun sunFor(theme: ThemeMode, sun: Sun) = when {
 }
 
 @Composable
-fun App(engine: Engine, settings: Settings, layout: Layout, browse: (String) -> Unit, dim: (Float?) -> Unit) {
+fun App(engine: Engine, settings: Settings, layout: Layout, home: HomeApp, browse: (String) -> Unit, dim: (Float?) -> Unit) {
     val now by rememberNow()
     val config = engine.config
     val scale by settings.scale.collectAsState()
@@ -89,6 +92,7 @@ fun App(engine: Engine, settings: Settings, layout: Layout, browse: (String) -> 
         LocalPalette provides if (dark) Dark else Light,
         LocalEngine provides engine,
         LocalPlace provides place,
+        LocalHome provides home,
         LocalOpen provides { detail = it },
         LocalSignIn provides { key -> engine.signIn(key, browse) },
         LocalDensity provides Density(density.density * scale, density.fontScale),
@@ -116,8 +120,10 @@ fun App(engine: Engine, settings: Settings, layout: Layout, browse: (String) -> 
                         }
                     }
                     if (error != null) Words("Layout not updated: $error", Type.label, p.bad, Modifier.align(Alignment.CenterStart).widthIn(max = 360.dp).press { detail = Detail.Settings }, 2)
-                    Box(Modifier.align(Alignment.CenterEnd).press(depth = 0.88f) { detail = Detail.Settings }.size(48.dp).semantics { contentDescription = "Settings" }, Alignment.Center) {
-                        Icon(Icons.Rounded.Settings, null, Modifier.size(24.dp), p.soft)
+                    val isHome by home.active.collectAsState()
+                    Row(Modifier.align(Alignment.CenterEnd), Arrangement.spacedBy(8.dp)) {
+                        if (isHome) CornerButton(Icons.Rounded.Apps, "Portal home", home::openOriginal)
+                        CornerButton(Icons.Rounded.Settings, "Settings") { detail = Detail.Settings }
                     }
                 }
             }
@@ -127,6 +133,12 @@ fun App(engine: Engine, settings: Settings, layout: Layout, browse: (String) -> 
         }
     }
 }
+
+@Composable
+private fun CornerButton(icon: ImageVector, label: String, onClick: () -> Unit) =
+    Box(Modifier.press(depth = 0.88f, onClick = onClick).size(48.dp).semantics { contentDescription = label }, Alignment.Center) {
+        Icon(icon, null, Modifier.size(24.dp), LocalPalette.current.soft)
+    }
 
 private val Detail?.isSignIn get() = this is Detail.SignInCode || this is Detail.SignInForm || this is Detail.SignInPage
 

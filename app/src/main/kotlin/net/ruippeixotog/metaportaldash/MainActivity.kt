@@ -20,8 +20,12 @@ import java.util.concurrent.TimeUnit
 class MainActivity : ComponentActivity() {
     private val http = OkHttpClient.Builder().pingInterval(30, TimeUnit.SECONDS).connectTimeout(10, TimeUnit.SECONDS).build()
 
+    private lateinit var home: HomeApp
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        home = HomeApp(this)
+        home.passOn(intent)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         val settings = Settings(this)
         val layout = Layout(this, http, settings)
@@ -34,9 +38,24 @@ class MainActivity : ComponentActivity() {
                 val engine = remember(current) { Engine(current, http, tokens, settings) }
                 DisposableEffect(engine) { onDispose { engine.close() } }
                 BackHandler { }
-                App(engine, settings, layout, ::browse, ::dim)
+                App(engine, settings, layout, home, ::browse, ::dim)
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        home.passOn(intent)
+    }
+
+    override fun onPause() {
+        super.onPause()
+        home.onPause()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        home.onResume()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {

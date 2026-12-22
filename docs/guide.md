@@ -8,6 +8,7 @@
 - [Connect Google Calendar](#connect-google-calendar)
 - [Stocks](#stocks)
 - [Settings on the device](#settings-on-the-device)
+- [Make it the home screen](#make-it-the-home-screen)
 - [Themes and the time of day](#themes-and-the-time-of-day)
 - [Create a background](#create-a-background)
 - [Add a widget or a data source](#add-a-widget-or-a-data-source)
@@ -253,12 +254,29 @@ Press the gear at the bottom right.
 | Setting | What it does |
 | --- | --- |
 | Sources | The state of each source that needs a sign-in, with **Sign in**, **Sign out** and **Calendars** |
+| Home app | Makes the dashboard the Portal's home screen. See [Make it the home screen](#make-it-the-home-screen) |
 | Size | Makes everything smaller or larger. The Portal Mini starts on **Large** |
 | Background | Overrides the layout's `background` on this device |
 | Time of day | **Auto** follows the sun. Any other choice keeps that look, including light or dark cards, until you change it |
 | Layout address | Where to read the layout from. Leave it empty to use the file sent over USB |
 
 These choices, the sign-ins and the calendars you picked stay on the device and are not written to the YAML file.
+
+## Make it the home screen
+
+Turn on **Settings → Home app**, choose **Dashboard** in Android's question and press **Set as default**. The dashboard then takes the place of the Portal's home screen, so it opens when the Portal starts and whenever you go home. Wait about 15 seconds before you restart or unplug the Portal, because Android does not save the choice at once.
+
+While it is on, a grid button next to the gear opens the Portal's own home screen, with your other apps. If the Portal's screensaver shows, tap it. Going home from there brings the dashboard back.
+
+To undo it, turn the switch off. The Portal's own home screen returns at once, and the dashboard stays installed as a normal app.
+
+- The Portal stays awake while the dashboard is on the screen. The idle clock takes over after a while, and is dimmed at night.
+- This is not a lock. People can still leave the dashboard, and calls can still appear over it. Android's full kiosk mode needs a device without accounts, and a Portal has Meta's own.
+- Avoid **Don't ask again** in Android's question. Android remembers it until the app is uninstalled or its data is cleared, both of which remove your sign-ins. The switch can then still turn this off, but not on. To turn it on, press the switch once and then run:
+
+  ```sh
+  adb shell cmd role add-role-holder android.app.role.HOME net.ruippeixotog.metaportaldash
+  ```
 
 ## Themes and the time of day
 
