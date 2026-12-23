@@ -6,6 +6,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -19,19 +20,25 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -213,70 +220,108 @@ private fun LightWidget(w: WidgetConfig.Light, modifier: Modifier) {
         if (!dimmable) Modifier
         else
             Modifier.pointerInput(engine, w.source, w.entity) {
-                detectVerticalDragGestures(
-                    onDragStart = { held.drag(held.value ?: current?.brightness ?: 0f) },
-                    onDragEnd = held::release,
-                    onDragCancel = held::release,
-                ) { change, dy ->
+                val start = { _: Offset ->
+                    held.drag(held.value ?: current?.brightness ?: 0f)
+                }
+                val slide = { change: PointerInputChange, share: Float ->
                     change.consume()
                     val before = held.value ?: 0f
-                    val after = (before - dy / size.height).coerceIn(0f, 1f)
+                    val after = (before + share).coerceIn(0f, 1f)
                     held.drag(after)
                     if ((after * 100).roundToInt() != (before * 100).roundToInt())
                         engine.dim(w.source, w.entity, after)
                 }
+                if (size.width > size.height)
+                    detectHorizontalDragGestures(start, held::release, held::release) { change, dx
+                        ->
+                        slide(change, dx / size.width)
+                    }
+                else
+                    detectVerticalDragGestures(start, held::release, held::release) { change, dy ->
+                        slide(change, -dy / size.height)
+                    }
             }
     val strong = if (p.dark) lerp(glow, p.amber, 0.25f) else lerp(glow, p.amber, 0.45f)
-    val lit by animateColorAsState(if (on) Color(0xFF2A1F0E) else p.ink, label = "light words")
-    Card(modifier.then(drag), { open(Detail.Light(w.source, w.entity, name)) }, 0.dp) {
-        Box(
-            Modifier.fillMaxSize()
-                .drawBehind {
-                    if (shown > 0.005f) {
-                        // The lit part always reaches above the words, so that they stay readable
-                        // at any brightness.
-                        val least = 84.dp.toPx() * (shown / 0.05f).coerceAtMost(1f)
-                        val top = (size.height - least) * (1 - shown)
-                        drawRect(
-                            Brush.verticalGradient(
-                                listOf(strong, lerp(strong, p.amber, 0.35f)),
-                                top,
-                                size.height,
-                            ),
-                            Offset(0f, top),
-                        )
-                        if (dimmable)
-                            drawLine(
-                                Color(0x552A1F0E),
-                                Offset(size.width / 2 - 20.dp.toPx(), top + 11.dp.toPx()),
-                                Offset(size.width / 2 + 20.dp.toPx(), top + 11.dp.toPx()),
-                                5.dp.toPx(),
-                                StrokeCap.Round,
-                            )
-                    }
-                }
-                .padding(20.dp),
-        ) {
-            Badge(
-                Icons.Rounded.Lightbulb,
-                "Switch $name",
-                false,
-                p.amber,
-                56.dp,
-                if (on) strong else null,
-            ) {
-                engine.light(w.source, w.entity, !on)
-            }
-            Column(Modifier.align(Alignment.BottomStart)) {
-                Words(name, Type.title, lit)
+    val words: @Composable (Color, Color, Modifier) -> Unit = { title, detail, place ->
+        Box(place.fillMaxSize().padding(20.dp), Alignment.BottomStart) {
+            Column {
+                Words(name, Type.title, title)
                 Words(
                     if (!on) "Off" else if (dimmable) "${(level * 100).roundToInt()}%" else "On",
                     Type.body,
-                    if (on) lit.copy(alpha = 0.75f) else soft,
+                    detail,
                 )
             }
         }
     }
+    Card(modifier.then(drag), { open(Detail.Light(w.source, w.entity, name)) }, 0.dp) {
+        Box(
+            Modifier.fillMaxSize().drawBehind {
+                val part = litPart(size, shown)
+                if (part.isEmpty) return@drawBehind
+                val colors = listOf(strong, lerp(strong, p.amber, 0.35f))
+                val wide = size.width > size.height
+                drawRect(
+                    if (wide) Brush.horizontalGradient(colors.reversed(), 0f, part.right)
+                    else Brush.verticalGradient(colors, part.top, size.height),
+                    part.topLeft,
+                    part.size,
+                )
+                val inset = 11.dp.toPx()
+                val half = 20.dp.toPx()
+                if (dimmable && (if (wide) part.width else part.height) > inset * 2) {
+                    val at =
+                        if (wide) Offset(part.right - inset, size.height / 2)
+                        else Offset(size.width / 2, part.top + inset)
+                    val along = if (wide) Offset(0f, half) else Offset(half, 0f)
+                    drawLine(
+                        LitInk.copy(alpha = 0.33f),
+                        at - along,
+                        at + along,
+                        5.dp.toPx(),
+                        StrokeCap.Round,
+                    )
+                }
+            },
+        ) {
+            // Drawn twice, so that each side of the lit part's edge has an ink that reads on it.
+            words(p.ink, soft, Modifier.clip({ litPart(it, shown) }, ClipOp.Difference))
+            words(
+                LitInk,
+                LitInk.copy(alpha = 0.75f),
+                Modifier.clearAndSetSemantics {}.clip({ litPart(it, shown) }, ClipOp.Intersect),
+            )
+            Box(Modifier.padding(20.dp)) {
+                Badge(
+                    Icons.Rounded.Lightbulb,
+                    "Switch $name",
+                    false,
+                    p.amber,
+                    56.dp,
+                    if (on) strong else null,
+                ) {
+                    engine.light(w.source, w.entity, !on)
+                }
+            }
+        }
+    }
+}
+
+private val LitInk = Color(0xFF2A1F0E)
+
+private fun Modifier.clip(part: (Size) -> Rect, op: ClipOp) = drawWithContent {
+    val (left, top, right, bottom) = part(size)
+    clipRect(left, top, right, bottom, op) { this@drawWithContent.drawContent() }
+}
+
+/**
+ * The part of a light's tile that shows its [level], along the longest side. Some lights stop just
+ * short of full, at 254 of 255, so whatever rounds to 100% fills the tile.
+ */
+private fun litPart(size: Size, level: Float): Rect {
+    val share = if (level >= 0.995f) 1f else level
+    return if (size.width > size.height) Rect(0f, 0f, size.width * share, size.height)
+    else Rect(0f, size.height * (1 - share), size.width, size.height)
 }
 
 @Composable

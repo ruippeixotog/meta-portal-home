@@ -174,7 +174,7 @@ All of them need `at` and `size`, and all but the clock need `source`. Where `na
 | --- | --- | --- |
 | `clock` | The time and date | None |
 | `weather` | The weather now, by the hour and by the day | `name` (`Weather` by default) |
-| `light` | A light. Drag up or down to dim, press the bulb to switch, press the tile for warmth and colour | `entity` (required), `name` |
+| `light` | A light. Drag along its longest side to dim, press the bulb to switch, press the tile for warmth and colour | `entity` (required), `name` |
 | `switch` | Anything that turns on and off, such as a `switch`, `input_boolean` or `fan` | `entity` (required), `name`, `icon`, `power` (a power sensor shown under the name) |
 | `sensors` | One or more `sensor` or `binary_sensor` readings, with the last day's history if there is room | `title` (required), `items` (required, each with `entity` and an optional `name`) |
 | `climate` | A thermostat, with its target temperature | `entity` (required), `name` |
