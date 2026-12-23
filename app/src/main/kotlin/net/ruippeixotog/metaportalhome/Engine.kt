@@ -22,6 +22,7 @@ import net.ruippeixotog.metaportalhome.core.num
 import net.ruippeixotog.metaportalhome.core.sources.CalendarChoice
 import net.ruippeixotog.metaportalhome.core.sources.DemoCalendar
 import net.ruippeixotog.metaportalhome.core.sources.DemoHome
+import net.ruippeixotog.metaportalhome.core.sources.DemoMusic
 import net.ruippeixotog.metaportalhome.core.sources.DemoStocks
 import net.ruippeixotog.metaportalhome.core.sources.DemoWeather
 import net.ruippeixotog.metaportalhome.core.sources.GoogleCalendar
@@ -29,6 +30,7 @@ import net.ruippeixotog.metaportalhome.core.sources.HomeAssistant
 import net.ruippeixotog.metaportalhome.core.sources.HomeSource
 import net.ruippeixotog.metaportalhome.core.sources.OpenMeteo
 import net.ruippeixotog.metaportalhome.core.sources.Source
+import net.ruippeixotog.metaportalhome.core.sources.Spotify
 import net.ruippeixotog.metaportalhome.core.sources.StockBoard
 import net.ruippeixotog.metaportalhome.core.sources.YahooStocks
 import okhttp3.OkHttpClient
@@ -100,6 +102,8 @@ class Engine(
                     shown.map { it.symbol }.toSet(),
                 )
             }
+            is SourceConfig.Spotify ->
+                if (config.demo) DemoMusic() else Spotify(http, login.session(key), source.speaker)
             is SourceConfig.OpenMeteo ->
                 if (config.demo) DemoWeather()
                 else OpenMeteo(http, Place(source.latitude, source.longitude))

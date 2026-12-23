@@ -25,6 +25,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import net.ruippeixotog.metaportalhome.Engine
 import net.ruippeixotog.metaportalhome.HomeApp
 import net.ruippeixotog.metaportalhome.LoginPage
+import net.ruippeixotog.metaportalhome.LoginScan
 import net.ruippeixotog.metaportalhome.Settings
 import net.ruippeixotog.metaportalhome.core.DeviceCode
 import net.ruippeixotog.metaportalhome.core.Place
@@ -54,6 +55,8 @@ sealed interface Detail {
 
     data class Media(val source: String, val entity: String, val name: String) : Detail
 
+    data class Music(val source: String) : Detail
+
     data class Weather(val source: String, val name: String) : Detail
 
     data class Rates(val widget: WidgetConfig.EnergyRates) : Detail
@@ -63,6 +66,8 @@ sealed interface Detail {
     data class Stock(val source: String, val ref: StockRef) : Detail
 
     data class SignInCode(val code: DeviceCode) : Detail
+
+    data class SignInScan(val scan: LoginScan) : Detail
 
     data class Calendars(val key: String, val widget: WidgetConfig.Calendar) : Detail
 

@@ -67,6 +67,7 @@ fun Widget(widget: WidgetConfig, modifier: Modifier) {
         is WidgetConfig.EnergyRates -> RatesWidget(widget, modifier)
         is WidgetConfig.Calendar -> CalendarWidget(widget, modifier)
         is WidgetConfig.Stocks -> StocksWidget(widget, modifier)
+        is WidgetConfig.Music -> MusicWidget(widget, modifier)
     }
 }
 

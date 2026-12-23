@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>Meta Portal Home</title>
+<style>
+  body { margin: 0; min-height: 100vh; display: grid; place-content: center; justify-items: center; gap: 12px; padding: 24px; box-sizing: border-box; text-align: center; background: #101416; color: #f3f1ea; font: 18px system-ui, sans-serif }
+  h1 { margin: 0; font-size: 30px } p { margin: 0 0 16px; color: #a8adab; max-width: 26em }
+  a { background: #f3f1ea; color: #101416; padding: 16px 32px; border-radius: 32px; text-decoration: none; font-weight: 600 }
+</style>
+<h1 id="title">Almost there</h1>
+<p id="text">Your phone needs to be on the same Wi-Fi as the Portal.</p>
+<a id="go" hidden>Finish on the Portal</a>
+<script>
+  // Passes a sign-in on to the Portal that asked for it, whose address starts the state. It goes
+  // only to home networks. The code is useless without a secret that never leaves the Portal.
+  const state = new URLSearchParams(location.search).get('state') || ''
+  const portal = /^((\d+)\.(\d+)\.\d+\.\d+):48125~/.exec(state)
+  const home = portal && (portal[2] == 10 || (portal[2] == 192 && portal[3] == 168) || (portal[2] == 172 && portal[3] >= 16 && portal[3] <= 31))
+  if (home) {
+    const go = document.getElementById('go')
+    go.href = `http://${portal[1]}:48125/callback${location.search}`
+    go.hidden = false
+    location.replace(go.href)
+  } else {
+    document.getElementById('title').textContent = 'Nothing to do here'
+    document.getElementById('text').textContent = 'This page finishes a sign-in that was started on a Portal.'
+  }
+</script>
+</html>

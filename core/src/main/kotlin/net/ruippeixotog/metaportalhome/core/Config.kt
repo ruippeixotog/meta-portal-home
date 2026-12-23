@@ -105,6 +105,22 @@ sealed interface SourceConfig {
             get() = name ?: "Stocks"
     }
 
+    /**
+     * Music starts on [speaker] when nothing has played yet. [phonePage] is the address of a copy
+     * of `docs/sign-in.html`, for signing in on a phone.
+     */
+    @Serializable
+    @SerialName("spotify")
+    data class Spotify(
+        override val name: String? = null,
+        @SerialName("client_id") val clientId: String = "",
+        val speaker: String? = null,
+        @SerialName("phone_page") val phonePage: String? = null,
+    ) : SourceConfig {
+        override val title
+            get() = listOfNotNull("Spotify", name).joinToString(" - ")
+    }
+
     /** Weather forecasts for one place. */
     @Serializable
     @SerialName("open_meteo")
@@ -286,6 +302,14 @@ sealed interface WidgetConfig {
         val symbols: List<StockRef>,
         val title: String = "Markets",
     ) : WidgetConfig
+
+    @Serializable
+    @SerialName("music")
+    data class Music(
+        override val at: List<Int>,
+        override val size: List<Int>,
+        override val source: String,
+    ) : WidgetConfig
 }
 
 /**
@@ -370,6 +394,11 @@ object ConfigParser {
                     "sources.$key: latitude must be from -90 to 90, and longitude from -180 to 180",
                 )
         }
+        for ((key, source) in config.sources) {
+            val page = (source as? SourceConfig.Spotify)?.phonePage ?: continue
+            if (!page.matches(Regex("https://\\S+")))
+                fail("sources.$key.phone_page: '$page' must start with https://")
+        }
         for (page in config.pages) checkPage(page, config)
     }
 
@@ -397,6 +426,7 @@ object ConfigParser {
                     is WidgetConfig.Calendar -> source is SourceConfig.GoogleCalendar
                     is WidgetConfig.Stocks -> source is SourceConfig.Stocks
                     is WidgetConfig.Weather -> source is SourceConfig.OpenMeteo
+                    is WidgetConfig.Music -> source is SourceConfig.Spotify
                     else -> source is SourceConfig.HomeAssistant
                 }
             if (!ok) fail("$where: source '$key' is of the wrong type for this widget")

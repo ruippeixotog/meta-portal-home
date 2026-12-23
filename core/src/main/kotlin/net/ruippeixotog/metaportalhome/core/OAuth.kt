@@ -1,7 +1,9 @@
 package net.ruippeixotog.metaportalhome.core
 
 import java.io.IOException
+import java.net.Inet4Address
 import java.net.InetAddress
+import java.net.NetworkInterface
 import java.net.ServerSocket
 import java.net.SocketTimeoutException
 import java.net.URLDecoder
@@ -44,6 +46,10 @@ data class OAuthService(
     val pkce: Boolean = true,
     /** Where to ask for a code to enter on another device, for services that offer it. */
     val deviceUrl: String? = null,
+    /**
+     * A web page that passes a phone's sign-in on to this device: a copy of `docs/sign-in.html`.
+     */
+    val phonePage: String? = null,
 ) {
     companion object {
         /**
@@ -71,6 +77,15 @@ data class OAuthService(
                 extra = mapOf("access_type" to "offline", "prompt" to "consent"),
                 deviceUrl = "https://oauth2.googleapis.com/device/code",
             )
+
+        fun spotify(clientId: String, phonePage: String? = null) =
+            OAuthService(
+                authorizeUrl = "https://accounts.spotify.com/authorize",
+                tokenUrl = "https://accounts.spotify.com/api/token",
+                clientId = clientId,
+                scope = "user-read-playback-state user-modify-playback-state playlist-read-private",
+                phonePage = phonePage,
+            )
     }
 }
 
@@ -79,18 +94,33 @@ private fun base64(bytes: ByteArray): String =
 
 private fun random(): String = base64(ByteArray(32).also { SecureRandom().nextBytes(it) })
 
+/** This device's address on the home network, or null without one. */
+fun homeAddress(): InetAddress? =
+    NetworkInterface.getNetworkInterfaces()
+        .toList()
+        .filter { it.isUp && !it.isLoopback && !it.isPointToPoint }
+        .sortedBy { !it.name.startsWith("wlan") }
+        .flatMap { it.inetAddresses.toList() }
+        .firstOrNull { it is Inet4Address && it.isSiteLocalAddress }
+
 /**
- * Signs in through the device's browser. The service sends the browser back to a server listening
- * on the device's loopback address for the length of the sign-in.
+ * Signs in through a browser. The service sends the browser back to a server listening on the
+ * device for the length of the sign-in: on its loopback address, or on its [home] address for a
+ * phone, which gets there through the service's [OAuthService.phonePage].
  */
 class OAuthLogin(
     private val http: OkHttpClient,
     private val service: OAuthService,
     private val port: Int = OAuthService.PORT,
+    private val home: InetAddress? = null,
 ) {
-    private val state = random()
+    private val state = home?.let { "${it.hostAddress}:$port~" }.orEmpty() + random()
     private val verifier = random()
-    private val redirect = "http://127.0.0.1:$port/callback"
+    private val redirect =
+        if (home != null) service.phonePage!! else "http://127.0.0.1:$port/callback"
+
+    /** A short path on this device that leads to [url], to fit in a small QR code. */
+    private val shortcut = "/" + random().take(10)
 
     val url: String =
         service.authorizeUrl
@@ -120,11 +150,11 @@ class OAuthLogin(
     suspend fun run(open: suspend (String) -> Unit): Token {
         val server =
             withContext(Dispatchers.IO) {
-                ServerSocket(port, 5, InetAddress.getByName("127.0.0.1"))
+                ServerSocket(port, 5, home ?: InetAddress.getByName("127.0.0.1"))
             }
         val code = server.use {
             it.soTimeout = 500
-            open(url)
+            open(if (home != null) "http://${home.hostAddress}:$port$shortcut" else url)
             withContext(Dispatchers.IO) { awaitCode(it) }
         }
         val form =
@@ -171,8 +201,13 @@ class OAuthLogin(
                     val mine = target.startsWith("/callback") && query["state"] == state
                     val code = query["code"]
                     val body =
-                        if (mine && code != null) DONE_PAGE else if (mine) FAILED_PAGE else ""
-                    val status = if (mine) "200 OK" else "404 Not Found"
+                        if (!mine) "" else if (code != null) donePage(home) else failedPage(home)
+                    val status =
+                        when {
+                            mine -> "200 OK"
+                            home != null && target == shortcut -> "302 Found\r\nLocation: $url"
+                            else -> "404 Not Found"
+                        }
                     val bytes = body.toByteArray()
                     it.getOutputStream().apply {
                         write(
@@ -193,14 +228,20 @@ class OAuthLogin(
     }
 
     private companion object {
-        fun page(title: String, text: String) =
+        fun page(title: String, text: String, link: String) =
             """<!doctype html><meta name=viewport content="width=device-width">
 <style>body{margin:0;height:100vh;display:grid;place-content:center;justify-items:center;gap:14px;background:#101416;color:#f3f1ea;font:22px sans-serif}
 h1{margin:0;font-size:44px;font-weight:600}p{margin:0 0 22px;color:#a8adab}a{background:#f3f1ea;color:#101416;padding:20px 40px;border-radius:40px;text-decoration:none;font-weight:600}</style>
-<h1>$title</h1><p>$text</p><a href="metaportalhome://home">Back to the dashboard</a>"""
+<h1>$title</h1><p>$text</p>$link"""
 
-        val DONE_PAGE = page("You’re signed in", "You can go back now.")
-        val FAILED_PAGE = page("Sign-in didn’t finish", "Go back and try again.")
+        const val BACK = """<a href="metaportalhome://home">Back to the dashboard</a>"""
+
+        fun donePage(home: InetAddress?) =
+            if (home != null) page("You’re signed in", "You can close this page.", "")
+            else page("You’re signed in", "You can go back now.", BACK)
+
+        fun failedPage(home: InetAddress?) =
+            page("Sign-in didn’t finish", "Go back and try again.", if (home != null) "" else BACK)
     }
 }
 

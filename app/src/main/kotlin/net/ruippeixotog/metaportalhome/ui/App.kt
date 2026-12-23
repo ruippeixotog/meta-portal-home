@@ -97,10 +97,12 @@ fun App(
     val code by engine.login.code.collectAsState()
     val page by engine.login.page.collectAsState()
     val form by engine.login.form.collectAsState()
+    val scan by engine.login.scan.collectAsState()
     val login =
         form?.let { Detail.SignInForm(it.name) }
             ?: code?.let { Detail.SignInCode(it) }
             ?: page?.let { Detail.SignInPage(it) }
+            ?: scan?.let { Detail.SignInScan(it) }
     LaunchedEffect(login) {
         if (login != null) detail = login else if (detail.isSignIn) detail = null
     }
@@ -148,7 +150,7 @@ fun App(
         LocalAssistant provides
             remember(hearing, geminiKey) { AssistantControls(hearing, geminiKey, askPermission) },
         LocalOpen provides { detail = it },
-        LocalSignIn provides { key -> engine.login.start(key, browse) },
+        LocalSignIn provides { key -> engine.login.start(key, open = browse) },
         LocalDensity provides Density(density.density * scale, density.fontScale),
     ) {
         val p = LocalPalette.current
@@ -256,7 +258,11 @@ fun App(
 }
 
 private val Detail?.isSignIn
-    get() = this is Detail.SignInCode || this is Detail.SignInForm || this is Detail.SignInPage
+    get() =
+        this is Detail.SignInCode ||
+            this is Detail.SignInScan ||
+            this is Detail.SignInForm ||
+            this is Detail.SignInPage
 
 fun between(time: LocalTime, from: LocalTime, to: LocalTime) =
     if (from <= to) time >= from && time < to else time >= from || time < to

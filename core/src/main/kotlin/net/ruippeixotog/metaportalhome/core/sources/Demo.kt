@@ -374,3 +374,53 @@ class DemoStocks : StockSource {
         )
     }
 }
+
+class DemoMusic : MusicSource {
+    private val song = Music("song", "Clair de lune", "Claude Debussy")
+    override val speakers =
+        MutableStateFlow(listOf(Speaker("1", "Living room", 45), Speaker("2", "Kitchen", 30)))
+    override val playlists =
+        MutableStateFlow(
+            listOf("Dinner", "Morning", "Focus", "Party").map { Music(it, it, "Sample data") },
+        )
+    override val playback =
+        MutableStateFlow<Playback?>(
+            Playback(song, true, 70_000, 305_000, System.currentTimeMillis(), speakers.value[0]),
+        )
+    override val speaker: Speaker
+        get() = playback.value?.speaker ?: speakers.value[0]
+
+    override suspend fun refreshSpeakers() {}
+
+    override suspend fun search(words: String, kind: MusicKind) =
+        listOf(Music(words, words, "Sample data"))
+
+    override suspend fun play(music: Music, on: Speaker?) {
+        playback.value =
+            Playback(music, true, 0, 200_000, System.currentTimeMillis(), on ?: speaker)
+    }
+
+    private fun show(change: (Playback) -> Playback) = playback.update { old ->
+        old?.let {
+            change(it.copy(position = it.positionNow(), at = System.currentTimeMillis()))
+        }
+    }
+
+    override suspend fun resume(on: Speaker?) = show {
+        it.copy(playing = true, speaker = on ?: it.speaker)
+    }
+
+    override suspend fun pause() = show { it.copy(playing = false) }
+
+    override suspend fun next() = play(playlists.value.random())
+
+    override suspend fun previous() = play(song)
+
+    override suspend fun setVolume(percent: Int) = show {
+        it.copy(speaker = it.speaker?.copy(volume = percent))
+    }
+
+    override suspend fun moveTo(speaker: Speaker) = show { it.copy(speaker = speaker) }
+
+    override suspend fun image(url: String): ByteArray? = null
+}

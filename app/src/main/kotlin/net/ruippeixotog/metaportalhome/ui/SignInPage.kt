@@ -3,6 +3,8 @@ package net.ruippeixotog.metaportalhome.ui
 import android.annotation.SuppressLint
 import android.graphics.Bitmap
 import android.net.Uri
+import android.view.ViewGroup.LayoutParams
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
@@ -11,10 +13,12 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
@@ -26,7 +30,7 @@ import net.ruippeixotog.metaportalhome.R
 
 private const val FONT = "/dashboard-figtree.ttf"
 
-/** Home Assistant's own sign-in page, in the dashboard's colours and type. */
+/** A service's own sign-in page. */
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
 internal fun SignInPageDetail(page: LoginPage) {
@@ -35,22 +39,34 @@ internal fun SignInPageDetail(page: LoginPage) {
     var ready by remember(page) { mutableStateOf(false) }
     var failed by remember(page) { mutableStateOf(false) }
     val shown by animateFloatAsState(if (ready && !failed) 1f else 0f, label = "page")
-    Column(Modifier.width(520.dp)) {
+    Column(Modifier.width(if (page.styled) 520.dp else 640.dp)) {
         Heading("Sign in", page.name)
-        Box(Modifier.fillMaxWidth().height(300.dp), Alignment.Center) {
+        Box(
+            Modifier.fillMaxWidth()
+                .height(if (page.styled) 300.dp else 540.dp)
+                .clip(RoundedCornerShape(if (page.styled) 0.dp else 20.dp)),
+            Alignment.Center,
+        ) {
             AndroidView(
                 { context ->
                     WebView(context).apply {
+                        // Without a definite size, pages measured in vh come out empty.
+                        layoutParams = LayoutParams(MATCH_PARENT, MATCH_PARENT)
                         setBackgroundColor(0)
                         settings.javaScriptEnabled = true
                         settings.domStorageEnabled = true
                         @Suppress("DEPRECATION")
-                        if (android.os.Build.VERSION.SDK_INT >= 29)
+                        if (android.os.Build.VERSION.SDK_INT >= 29 && page.styled)
                             settings.forceDark =
                                 if (p.dark) WebSettings.FORCE_DARK_ON
                                 else WebSettings.FORCE_DARK_OFF
                         webViewClient =
-                            Client(page.url, style(p, zoom), { ready = true }, { failed = true })
+                            Client(
+                                page.url,
+                                if (page.styled) style(p, zoom) else null,
+                                { ready = true },
+                                { failed = true },
+                            )
                         loadUrl(page.url)
                     }
                 },
@@ -65,15 +81,24 @@ internal fun SignInPageDetail(page: LoginPage) {
 
 private class Client(
     url: String,
-    private val css: String,
+    private val css: String?,
     val ready: () -> Unit,
     val failed: () -> Unit,
 ) : WebViewClient() {
     private val home = Uri.parse(url).authority
 
-    /** Keeps the view on Home Assistant and on the app's own return address. */
-    override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) =
-        request.url.authority != home && request.url.host != "127.0.0.1"
+    /** The service's domain, such as `spotify.com`, for a web sign-in that spans several hosts. */
+    private val domain = home?.takeIf { css == null }?.split('.')?.takeLast(2)?.joinToString(".")
+
+    /** Keeps the view on the service and on the app's own return address. */
+    override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+        val url = request.url
+        if (url.authority == home || url.host == "127.0.0.1") return false
+        if (domain == null) return true
+        // Frames hold checks that the service gets from others, such as a CAPTCHA.
+        return request.isForMainFrame &&
+            !(url.scheme == "https" && url.host.orEmpty().endsWith(".$domain"))
+    }
 
     override fun shouldInterceptRequest(
         view: WebView,
@@ -99,7 +124,8 @@ private class Client(
         if (request.isForMainFrame && request.url.authority == home) failed()
     }
 
-    private fun restyle(view: WebView) =
+    private fun restyle(view: WebView) {
+        if (css == null) return
         view.evaluateJavascript(
             """(() => {
         if (!document.documentElement || document.getElementById('dashboard')) return;
@@ -108,6 +134,7 @@ private class Client(
     })()""",
             null,
         )
+    }
 }
 
 private fun Color.css() = "#%06x".format(toArgb() and 0xFFFFFF)

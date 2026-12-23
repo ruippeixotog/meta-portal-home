@@ -10,6 +10,7 @@ A home screen and widget dashboard for the Facebook (Meta) Portal. It brings tog
 - **Weather:** now, by the hour and by the day, from Open-Meteo, with no account
 - **Google Calendar:** today, the next seven days, or a week in columns
 - **Stocks:** prices and charts, with no account
+- **Spotify:** what is playing, on any speaker Spotify lists
 - **Backgrounds:** Miramar and London, drawn for every part of the day, or a plain one
 - **Home screen:** the dashboard can take the place of the Portal's own, with a switch in its settings
 - **Signing in** happens on the device, and the layout reloads without a rebuild

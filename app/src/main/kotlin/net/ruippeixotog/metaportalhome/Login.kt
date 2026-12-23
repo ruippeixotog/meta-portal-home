@@ -20,9 +20,14 @@ import net.ruippeixotog.metaportalhome.core.Session
 import net.ruippeixotog.metaportalhome.core.SourceConfig
 import net.ruippeixotog.metaportalhome.core.Token
 import net.ruippeixotog.metaportalhome.core.TokenStore
+import net.ruippeixotog.metaportalhome.core.homeAddress
 import okhttp3.OkHttpClient
 
-data class LoginPage(val name: String, val url: String)
+/** A service's web page. With [styled], it gets the dashboard's colours and type. */
+data class LoginPage(val name: String, val url: String, val styled: Boolean = true)
+
+/** An address to open on a phone, to sign in to the source [key]. */
+data class LoginScan(val key: String, val name: String, val url: String)
 
 /** A sign-in form drawn by the dashboard. It waits for an answer unless [busy]. */
 data class LoginForm(val name: String, val step: LoginStep, val busy: Boolean = false)
@@ -40,6 +45,8 @@ private fun SourceConfig.account(key: String): Account? =
             Account(OAuthService.homeAssistant(url), "homeassistant:${url.trimEnd('/')}")
         is SourceConfig.GoogleCalendar ->
             Account(OAuthService.google(clientId, clientSecret), "google:$key:$clientId")
+        is SourceConfig.Spotify ->
+            Account(OAuthService.spotify(clientId, phonePage), "spotify:$key:$clientId")
         is SourceConfig.Stocks,
         is SourceConfig.OpenMeteo -> null
     }
@@ -60,16 +67,22 @@ class Login(
     /** A sign-in page to show inside the dashboard, with the name of its source. */
     val page = MutableStateFlow<LoginPage?>(null)
     val form = MutableStateFlow<LoginForm?>(null)
+    val scan = MutableStateFlow<LoginScan?>(null)
     private val answers = Channel<Map<String, String>>(Channel.CONFLATED)
     private var job: Job? = null
 
     /** Access to a source that has a sign-in. */
     fun session(key: String) = account(key).let { Session(http, it.service, it.tokenKey, tokens) }
 
-    fun start(key: String, open: (String) -> Unit) {
+    /** With [here], signs in on this device even where a phone could be used. */
+    fun start(key: String, here: Boolean = false, open: (String) -> Unit) {
         val source = config.sources[key]
         if (source is SourceConfig.GoogleCalendar && source.clientId.isEmpty()) {
             error.value = key to "The layout file needs a client_id for Google"
+            return
+        }
+        if (source is SourceConfig.Spotify && source.clientId.isEmpty()) {
+            error.value = key to "The layout file needs a client_id for Spotify"
             return
         }
         job?.cancel()
@@ -78,7 +91,7 @@ class Login(
             previous?.join()
             error.value = null
             try {
-                tokens.put(account(key).tokenKey, signIn(key, open))
+                tokens.put(account(key).tokenKey, signIn(key, here, open))
             } catch (e: CancellationException) {
                 throw e
             } catch (e: AuthException) {
@@ -89,6 +102,7 @@ class Login(
                 code.value = null
                 page.value = null
                 form.value = null
+                scan.value = null
             }
         }
     }
@@ -109,9 +123,10 @@ class Login(
     /**
      * Home Assistant gets a form of the dashboard's own, or its web page when it asks for something
      * else. Google refuses to be shown inside an app, so it uses a code entered on a phone, or the
-     * Portal's browser when the client is of the desktop type.
+     * Portal's browser when the client is of the desktop type. Spotify uses a phone when the layout
+     * has a page for it, or else its web page.
      */
-    private suspend fun signIn(key: String, open: (String) -> Unit): Token {
+    private suspend fun signIn(key: String, here: Boolean, open: (String) -> Unit): Token {
         val service = account(key).service
         val source = config.sources.getValue(key)
         if (source is SourceConfig.HomeAssistant)
@@ -127,6 +142,13 @@ class Login(
                 form.value = null
                 OAuthLogin(http, service).run { page.value = LoginPage(source.title, it) }
             }
+        if (source is SourceConfig.Spotify) {
+            val home = if (here || service.phonePage == null) null else homeAddress()
+            return OAuthLogin(http, service, home = home).run {
+                if (home != null) scan.value = LoginScan(key, source.title, it)
+                else page.value = LoginPage(source.title, it, styled = false)
+            }
+        }
         if (service.deviceUrl != null)
             try {
                 return DeviceLogin(http, service).run { code.value = it }

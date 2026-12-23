@@ -39,6 +39,7 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import net.ruippeixotog.metaportalhome.Ears
 import net.ruippeixotog.metaportalhome.Layout
+import net.ruippeixotog.metaportalhome.LoginScan
 import net.ruippeixotog.metaportalhome.Settings
 import net.ruippeixotog.metaportalhome.core.*
 import net.ruippeixotog.metaportalhome.core.sources.*
@@ -58,11 +59,13 @@ fun DetailBody(
         is Detail.Switch -> SwitchDetail(detail)
         is Detail.Climate -> ClimateDetail(detail)
         is Detail.Media -> MediaDetail(detail)
+        is Detail.Music -> MusicDetail(detail)
         is Detail.Weather -> WeatherDetail(detail)
         is Detail.Rates -> RatesDetail(detail)
         is Detail.Event -> EventDetail(detail.event)
         is Detail.Stock -> StockDetail(detail)
         is Detail.SignInCode -> SignInCodeDetail(detail.code)
+        is Detail.SignInScan -> SignInScanDetail(detail.scan)
         is Detail.Calendars -> CalendarsDetail(detail, settings)
         is Detail.SignInForm -> SignInFormDetail(detail.name)
         is Detail.SignInPage -> SignInPageDetail(detail.page)
@@ -660,33 +663,38 @@ private fun CalendarsDetail(d: Detail.Calendars, settings: Settings) {
 }
 
 @Composable
+private fun QrCode(text: String) {
+    val cells =
+        remember(text) {
+            QRCodeWriter()
+                .encode(text, BarcodeFormat.QR_CODE, 0, 0, mapOf(EncodeHintType.MARGIN to 0))
+        }
+    Canvas(
+        Modifier.size(230.dp)
+            .clip(RoundedCornerShape(24.dp))
+            .background(Color.White)
+            .padding(22.dp),
+    ) {
+        val cell = size.width / cells.width
+        for (y in 0 until cells.height) for (x in 0 until cells.width) if (cells[x, y])
+            drawRect(
+                Color(0xFF15191B),
+                Offset(x * cell, y * cell),
+                Size(cell + 0.5f, cell + 0.5f),
+            )
+    }
+}
+
+@Composable
 private fun SignInCodeDetail(code: DeviceCode) {
     val address = code.url.removePrefix("https://").removePrefix("www.")
-    val cells =
-        remember(code) {
-            QRCodeWriter()
-                .encode(code.url, BarcodeFormat.QR_CODE, 0, 0, mapOf(EncodeHintType.MARGIN to 0))
-        }
     Column(Modifier.width(720.dp)) {
         Heading(
             "Sign in to Google",
             "On your phone, scan this or go to $address, then enter the code",
         )
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(44.dp), Alignment.CenterVertically) {
-            Canvas(
-                Modifier.size(230.dp)
-                    .clip(RoundedCornerShape(24.dp))
-                    .background(Color.White)
-                    .padding(22.dp),
-            ) {
-                val cell = size.width / cells.width
-                for (y in 0 until cells.height) for (x in 0 until cells.width) if (cells[x, y])
-                    drawRect(
-                        Color(0xFF15191B),
-                        Offset(x * cell, y * cell),
-                        Size(cell + 0.5f, cell + 0.5f),
-                    )
-            }
+            QrCode(code.url)
             Column(Modifier.weight(1f)) {
                 Words(code.code, type(46.sp, 600))
                 Words(
@@ -696,6 +704,26 @@ private fun SignInCodeDetail(code: DeviceCode) {
                     Modifier.padding(top = 10.dp),
                     2,
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SignInScanDetail(scan: LoginScan) {
+    val login = LocalEngine.current.login
+    Column(Modifier.width(720.dp)) {
+        Heading("Sign in to ${scan.name}", "Scan this with your phone’s camera")
+        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(44.dp), Alignment.CenterVertically) {
+            QrCode(scan.url)
+            Column(Modifier.weight(1f), Arrangement.spacedBy(22.dp)) {
+                Words(
+                    "Your phone needs to be on the same Wi-Fi. This closes by itself once you’ve signed in",
+                    Type.body,
+                    soft,
+                    lines = 4,
+                )
+                Pill("Sign in here instead") { login.start(scan.key, here = true) {} }
             }
         }
     }

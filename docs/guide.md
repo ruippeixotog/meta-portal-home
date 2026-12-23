@@ -149,6 +149,7 @@ Widgets refer to a source by the name you give it. You can have several of the s
 | `google_calendar` | `client_id` and `client_secret`, from [Google Cloud](#connect-google-calendar). `name` |
 | `stocks` | `name` |
 | `open_meteo` | `latitude` and `longitude` (required), in degrees. South and west are negative. `name` |
+| `spotify` | `client_id`, from [Spotify](#connect-spotify). `speaker`, where music starts when nothing has played yet. `phone_page`, to [sign in with a phone](#connect-spotify). `name` |
 
 ### Pages and the grid
 
@@ -182,6 +183,7 @@ All of them need `at` and `size`, and all but the clock need `source`. Where `na
 | `energy_rates` | Half-hourly electricity prices, with the cheapest two hours | `today` (required) and `tomorrow`, the day-rates `event` entities of the Octopus Energy integration. `title` (`Electricity` by default) |
 | `calendar` | Google Calendar events | `view`, `calendars`. See below |
 | `stocks` | Prices and the day's change | `symbols` (required, each with `symbol` and an optional `name`), `title` (`Markets` by default) |
+| `music` | What is playing on Spotify, with controls. Larger sizes add the speaker and a bigger cover. With nothing playing, your playlists | None |
 
 `calendar` has three views: `today` (the default), `agenda` for the next seven days in one list, and `week` for a column per day, which suits a whole page. `calendars` gives the calendars one widget starts with, by their exact names. The sliders icon on the widget changes them on the device.
 
@@ -269,6 +271,29 @@ sources:
 ```
 
 The forecast is read every 15 minutes, in °C and km/h. A day's icon shows the most severe weather expected in it, so a day with a little drizzle shows rain.
+
+## Connect Spotify
+
+You need Spotify Premium and an app registered with Spotify, which is free.
+
+1. In [Spotify's developer dashboard](https://developer.spotify.com/dashboard), create an app. Choose **Web API**, and add this redirect URI exactly:
+
+   ```
+   http://127.0.0.1:48125/callback
+   ```
+
+2. Copy its client ID into the layout, and add a `music` widget. The client secret isn't needed.
+
+   ```yaml
+   sources:
+     spotify: {type: spotify, client_id: "…", speaker: "Living room"}
+   ```
+
+3. Press **Sign in** on the widget and enter your email. Spotify asks for this again every six months. The Google, Facebook and Apple buttons don't work there, but a phone can use them.
+
+To sign in by scanning a code with your phone, put a copy of [sign-in.html](sign-in.html) on a website of yours that uses `https`, such as GitHub Pages. Add its full address to the app's redirect URIs, and to the source as `phone_page`. The phone must be on the same network as the Portal.
+
+Press the widget to choose a speaker or change the volume. Spotify doesn't list every speaker: if one is missing, play something on it once from the Spotify app.
 
 ## Set up the voice assistant
 
