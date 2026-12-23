@@ -83,7 +83,10 @@ data class OAuthService(
                 authorizeUrl = "https://accounts.spotify.com/authorize",
                 tokenUrl = "https://accounts.spotify.com/api/token",
                 clientId = clientId,
-                scope = "user-read-playback-state user-modify-playback-state playlist-read-private",
+                scope =
+                    "user-read-playback-state user-modify-playback-state playlist-read-private " +
+                        "user-read-recently-played user-top-read user-library-read " +
+                        "user-read-playback-position",
                 phonePage = phonePage,
             )
     }

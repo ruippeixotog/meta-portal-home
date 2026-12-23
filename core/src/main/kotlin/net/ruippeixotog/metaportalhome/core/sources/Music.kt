@@ -7,7 +7,7 @@ import kotlinx.coroutines.flow.StateFlow
 data class Music(
     val uri: String,
     val title: String,
-    /** The artist, or who made the playlist. */
+    /** The artist, the podcast, or who made the playlist. */
     val by: String,
     val art: String? = null,
     /** The album a song is from. */
@@ -46,6 +46,15 @@ interface MusicSource : Source {
     val playback: StateFlow<Playback?>
     val speakers: StateFlow<List<Speaker>>
     val playlists: StateFlow<List<Music>>
+
+    /** The albums and playlists played last, the latest first. */
+    val recent: StateFlow<List<Music>>
+
+    /** The artists played most in the last weeks. */
+    val topArtists: StateFlow<List<Music>>
+
+    /** The latest unfinished episode of each podcast that is followed, the newest first. */
+    val podcasts: StateFlow<List<Music>>
 
     /** Where music starts: the present speaker, else the last one or the layout's. */
     val speaker: Speaker?

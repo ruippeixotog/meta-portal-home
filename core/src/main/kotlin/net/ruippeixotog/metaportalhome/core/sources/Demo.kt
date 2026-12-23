@@ -383,6 +383,23 @@ class DemoMusic : MusicSource {
         MutableStateFlow(
             listOf("Dinner", "Morning", "Focus", "Party").map { Music(it, it, "Sample data") },
         )
+    override val recent =
+        MutableStateFlow(
+            listOf("Suite bergamasque", "Dinner", "Nocturnes", "Images", "Preludes", "Morning")
+                .map { Music(it, it, "Sample data") },
+        )
+    override val topArtists =
+        MutableStateFlow(
+            listOf("Claude Debussy", "Erik Satie", "Maurice Ravel", "Lili Boulanger", "Fauré").map {
+                Music(it, it, "")
+            },
+        )
+    override val podcasts =
+        MutableStateFlow(
+            listOf("The sea at night", "Bread, slowly", "Small railways", "Old maps").map {
+                Music(it, it, "Sample podcast")
+            },
+        )
     override val playback =
         MutableStateFlow<Playback?>(
             Playback(song, true, 70_000, 305_000, System.currentTimeMillis(), speakers.value[0]),

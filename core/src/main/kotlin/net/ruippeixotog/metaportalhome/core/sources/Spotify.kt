@@ -44,6 +44,9 @@ class Spotify(
     override val playback = MutableStateFlow<Playback?>(null)
     override val speakers = MutableStateFlow<List<Speaker>>(emptyList())
     override val playlists = MutableStateFlow<List<Music>>(emptyList())
+    override val recent = MutableStateFlow<List<Music>>(emptyList())
+    override val topArtists = MutableStateFlow<List<Music>>(emptyList())
+    override val podcasts = MutableStateFlow<List<Music>>(emptyList())
     @Volatile private var chosen: String? = null
     private val changed = Channel<Unit>(Channel.CONFLATED)
 
@@ -56,6 +59,7 @@ class Spotify(
 
     override suspend fun run() {
         var listedAt = 0L
+        var podcastsAt = 0L
         while (true) {
             var wait = IDLE_MS
             try {
@@ -63,10 +67,21 @@ class Spotify(
                 if (System.currentTimeMillis() - listedAt > LISTS_MS) {
                     refreshSpeakers()
                     playlists.value = readPlaylists()
+                    refreshHistory()
                     listedAt = System.currentTimeMillis()
                 }
+                val before = playback.value
                 playback.value = readPlayback()
+                if (before != null && playback.value == null) refreshHistory()
                 status.value = Status.ONLINE
+                val left = before?.song?.uri.takeIf { it != playback.value?.song?.uri }
+                if (
+                    left?.let(::isEpisode) == true ||
+                        System.currentTimeMillis() - podcastsAt > PODCASTS_MS
+                ) {
+                    podcastsAt = System.currentTimeMillis()
+                    refreshPodcasts()
+                }
                 playback.value
                     ?.takeIf { it.playing }
                     ?.let {
@@ -76,6 +91,7 @@ class Spotify(
                 status.value = Status.SIGN_IN
                 playback.value = null
                 listedAt = 0
+                podcastsAt = 0
                 wait = 1_500
             } catch (e: Busy) {
                 wait = e.seconds * 1_000
@@ -95,7 +111,42 @@ class Spotify(
         )
 
     private suspend fun readPlaylists() =
-        request("GET", "me/playlists", "limit" to "20").objects("items").mapNotNull(::music)
+        request("GET", "me/playlists", "limit" to "50").objects("items").mapNotNull(::music)
+
+    /** A sign-in from before these permissions were asked for is refused, and leaves them empty. */
+    private suspend fun refreshHistory() {
+        try {
+            recent.value =
+                recent(
+                    request("GET", "me/player/recently-played", "limit" to "50"),
+                    playlists.value,
+                )
+            topArtists.value =
+                request(
+                        "GET",
+                        "me/top/artists",
+                        "time_range" to "short_term",
+                        "limit" to "$HISTORY",
+                    )
+                    .objects("items")
+                    .mapNotNull(::music)
+        } catch (_: MusicProblem) {}
+    }
+
+    private suspend fun refreshPodcasts() {
+        try {
+            podcasts.value =
+                request("GET", "me/shows", "limit" to "$HISTORY")
+                    .objects("items")
+                    .mapNotNull { it.obj("show") }
+                    .mapNotNull { show ->
+                        val id = show.str("id") ?: return@mapNotNull null
+                        episode(show, request("GET", "shows/$id/episodes", "limit" to "10"))
+                    }
+                    .sortedByDescending { (released, _) -> released }
+                    .map { (_, episode) -> episode }
+        } catch (_: MusicProblem) {}
+    }
 
     override suspend fun refreshSpeakers() {
         speakers.value =
@@ -113,17 +164,32 @@ class Spotify(
 
     override suspend fun play(music: Music, on: Speaker?) {
         val speaker = on ?: target()
+        val reached = if (isEpisode(music.uri)) reached(music) else 0
         val body = buildJsonObject {
+            if (reached > 0) put("position_ms", reached)
             if (music.album != null) {
                 // Goes on with the rest of the album.
                 put("context_uri", music.album)
                 putJsonObject("offset") { put("uri", music.uri) }
-            } else if (":track:" in music.uri) putJsonArray("uris") { add(music.uri) }
+            } else if (":track:" in music.uri || isEpisode(music.uri))
+                putJsonArray("uris") { add(music.uri) }
             else put("context_uri", music.uri)
         }
         command("PUT", "play", speaker, body)
         chosen = speaker.id
     }
+
+    /** How far into an episode the person is, in milliseconds. */
+    private suspend fun reached(episode: Music): Long =
+        try {
+            request("GET", "episodes/${episode.uri.substringAfterLast(':')}")
+                .obj("resume_point")
+                ?.takeIf { !it.flag("fully_played") }
+                ?.num("resume_position_ms")
+                ?.toLong() ?: 0
+        } catch (_: MusicProblem) {
+            0
+        }
 
     override suspend fun resume(on: Speaker?) {
         if (on != null) chosen = on.id
@@ -248,6 +314,11 @@ class Spotify(
         private const val IDLE_MS = 20_000L
         private const val LISTS_MS = 5 * 60_000L
 
+        private const val PODCASTS_MS = 60 * 60_000L
+
+        /** How many recent albums, top artists and podcasts to offer. */
+        private const val HISTORY = 12
+
         /** How long Spotify takes to report what a request changed. */
         private const val SETTLE_MS = 600L
         private const val NO_SPEAKER =
@@ -292,6 +363,34 @@ class Spotify(
                 art = art(o) ?: art(album) ?: art(show),
                 album = album?.str("uri"),
             )
+        }
+
+        /**
+         * The playlists and albums that the songs of a history were played from. Spotify names a
+         * playlist only by its address, so one that isn't in [playlists] counts as the song's
+         * album.
+         */
+        fun recent(o: JsonObject, playlists: List<Music>): List<Music> =
+            o.objects("items")
+                .mapNotNull { played ->
+                    val from = played.obj("context")?.str("uri")
+                    playlists.find { it.uri == from }
+                        ?: played.obj("track")?.obj("album")?.let(::music)
+                }
+                .distinctBy { it.uri }
+                .take(HISTORY)
+
+        private fun isEpisode(uri: String) = ":episode:" in uri
+
+        /** The latest unfinished one of a podcast's [episodes], after its release date. */
+        fun episode(show: JsonObject, episodes: JsonObject): Pair<String, Music>? {
+            val latest =
+                episodes.objects("items").firstOrNull {
+                    it.obj("resume_point")?.flag("fully_played") != true
+                } ?: return null
+            val episode = music(latest) ?: return null
+            return latest.str("release_date").orEmpty() to
+                episode.copy(by = show.str("name").orEmpty(), art = episode.art ?: art(show))
         }
 
         fun playback(o: JsonObject, at: Long): Playback? {

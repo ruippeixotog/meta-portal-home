@@ -183,7 +183,7 @@ All of them need `at` and `size`, and all but the clock need `source`. Where `na
 | `energy_rates` | Half-hourly electricity prices, with the cheapest two hours | `today` (required) and `tomorrow`, the day-rates `event` entities of the Octopus Energy integration. `title` (`Electricity` by default) |
 | `calendar` | Google Calendar events | `view`, `calendars`. See below |
 | `stocks` | Prices and the day's change | `symbols` (required, each with `symbol` and an optional `name`), `title` (`Markets` by default) |
-| `music` | What is playing on Spotify, with controls. Larger sizes add the speaker and a bigger cover. With nothing playing, your playlists | None |
+| `music` | What is playing on Spotify, with controls. Larger sizes add the speaker and a bigger cover. With nothing playing, what you played last | None |
 
 `calendar` has three views: `today` (the default), `agenda` for the next seven days in one list, and `week` for a column per day, which suits a whole page. `calendars` gives the calendars one widget starts with, by their exact names. The sliders icon on the widget changes them on the device.
 
@@ -293,7 +293,7 @@ You need Spotify Premium and an app registered with Spotify, which is free.
 
 To sign in by scanning a code with your phone, put a copy of [sign-in.html](sign-in.html) on a website of yours that uses `https`, such as GitHub Pages. Add its full address to the app's redirect URIs, and to the source as `phone_page`. The phone must be on the same network as the Portal.
 
-Press the widget to choose a speaker or change the volume. Spotify doesn't list every speaker: if one is missing, play something on it once from the Spotify app.
+Press the widget to choose a speaker, change the volume, or start something you played lately, a top artist, a podcast you follow or a playlist. Spotify doesn't list every speaker: if one is missing, play something on it once from the Spotify app.
 
 ## Set up the voice assistant
 

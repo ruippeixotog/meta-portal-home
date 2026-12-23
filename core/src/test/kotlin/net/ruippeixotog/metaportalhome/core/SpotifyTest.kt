@@ -47,6 +47,23 @@ internal fun spotify(
                                 now ?: return MockResponse().setResponseCode(204)
                             path.startsWith("me/playlists") ->
                                 """{"items":[null,{"uri":"spotify:playlist:d","name":"Dinner","owner":{"display_name":"Me"}}]}"""
+                            path.startsWith("me/player/recently-played") ->
+                                """{"items":[{"context":{"uri":"spotify:album:9"},"track":$recentSong},{"context":null,"track":$recentSong},
+                                    {"context":{"uri":"spotify:playlist:d"},"track":$recentSong},{"context":{"uri":"spotify:playlist:unknown"},"track":$recentSong}]}"""
+                            path.startsWith("me/shows") ->
+                                """{"items":[{"show":{"id":"a","name":"Weekly","images":[{"url":"http://art/a"}]}},
+                                    {"show":{"id":"b","name":"Daily"}},{"show":{"id":"c","name":"Finished"}}]}"""
+                            path.startsWith("shows/a/") ->
+                                """{"items":[{"uri":"spotify:episode:a2","name":"A2","release_date":"2026-12-10","resume_point":{"fully_played":true}},
+                                    {"uri":"spotify:episode:a1","name":"A1","release_date":"2026-12-03","resume_point":{"fully_played":false}}]}"""
+                            path.startsWith("shows/b/") ->
+                                """{"items":[null,{"uri":"spotify:episode:b1","name":"B1","release_date":"2026-12-22"}]}"""
+                            path.startsWith("shows/c/") ->
+                                """{"items":[{"uri":"spotify:episode:c1","name":"C1","resume_point":{"fully_played":true}}]}"""
+                            path.startsWith("episodes/a1") ->
+                                """{"resume_point":{"fully_played":false,"resume_position_ms":90000}}"""
+                            path.startsWith("me/top/artists") ->
+                                """{"items":[{"uri":"spotify:artist:1","name":"RAYE","images":[{"url":"http://art/2"}]}]}"""
                             path.startsWith("search") ->
                                 """{"tracks":{"items":[{"uri":"spotify:track:2","name":"Two","artists":[{"name":"C"}],"album":{"uri":"spotify:album:8"}}]},
                                     "playlists":{"items":[null,{"uri":"spotify:playlist:s","name":"Jazz"}]}}"""
@@ -75,7 +92,53 @@ internal fun spotify(
     }
 }
 
+private const val recentSong =
+    """{"uri":"spotify:track:1","name":"One","album":{"uri":"spotify:album:9","name":"Nine","artists":[{"name":"A"}],"images":[{"url":"http://art/1"}]}}"""
+
 class SpotifyTest {
+    @Test
+    fun `offers unfinished episodes, and plays from where they were left`() =
+        spotify { source, seen, _ ->
+            val podcasts = source.podcasts.first { it.isNotEmpty() }
+            assertEquals(
+                listOf("B1" to "Daily", "A1" to "Weekly"),
+                podcasts.map { it.title to it.by },
+            )
+            assertEquals("http://art/a", podcasts[1].art)
+            source.play(podcasts[1])
+            assertContains(
+                seen.last(),
+                """{"position_ms":90000,"uris":["spotify:episode:a1"]}""",
+            )
+            source.play(podcasts[0])
+            assertContains(seen.last(), """{"uris":["spotify:episode:b1"]}""")
+        }
+
+    @Test
+    fun `offers what was played last, and the top artists`() {
+        spotify { source, seen, _ ->
+            source.status.first { it == Status.ONLINE }
+            val recent = source.recent.first { it.isNotEmpty() }
+            assertEquals(listOf("Nine", "Dinner"), recent.map { it.title })
+            assertEquals("A" to "http://art/1", recent[0].by to recent[0].art)
+            assertEquals(
+                listOf("RAYE"),
+                source.topArtists.first { it.isNotEmpty() }.map { it.title },
+            )
+            source.play(recent[0])
+            assertContains(seen.last(), """{"context_uri":"spotify:album:9"}""")
+        }
+        // A sign-in from before the permission was asked for.
+        val refuse = { r: RecordedRequest ->
+            if ("recently-played" in r.path!!) MockResponse().setResponseCode(403) else null
+        }
+        spotify(answer = refuse) { source, _, _ ->
+            source.status.first { it == Status.ONLINE }
+            assertTrue(source.recent.value.isEmpty())
+            assertEquals(listOf("Dinner"), source.playlists.value.map { it.title })
+        }
+    }
+
     @Test
     fun `reads what is playing, the speakers and the playlists`() = spotify { source, _, _ ->
         source.status.first { it == Status.ONLINE }

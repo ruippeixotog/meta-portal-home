@@ -4,8 +4,12 @@ import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.*
@@ -123,18 +127,24 @@ private fun Controls(source: String, now: Playback, big: Dp, small: Dp) {
 @Composable
 private fun PlayButton(source: String, now: Playback, size: Dp) {
     val engine = LocalEngine.current
+    PlayButton(now.playing, size) {
+        engine.music(source) { if (now.playing) pause() else resume() }
+    }
+}
+
+@Composable
+private fun PlayButton(playing: Boolean, size: Dp, onClick: () -> Unit) {
     val p = LocalPalette.current
     IconButton(
-        if (now.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-        if (now.playing) "Pause" else "Play",
+        if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+        if (playing) "Pause" else "Play",
         Modifier,
         size,
         size * 0.5f,
         p.background,
         p.ink,
-    ) {
-        engine.music(source) { if (now.playing) pause() else resume() }
-    }
+        onClick,
+    )
 }
 
 @Composable
@@ -173,19 +183,60 @@ private fun SpeakerPill(name: String, modifier: Modifier = Modifier, onClick: ()
     }
 }
 
-/** Playlists to start with one press. */
+/** Something to start with one press. */
 @Composable
-private fun Playlists(source: String, count: Int, size: Dp) {
+private fun Choice(
+    source: String,
+    music: Music,
+    size: Dp,
+    showBy: Boolean = false,
+    onPlay: () -> Unit = {},
+) {
     val engine = LocalEngine.current
-    val music = engine.source<MusicSource>(source)
-    val playlists by music.playlists.collectAsState()
-    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(14.dp)) {
-        playlists.take(count).forEach { list ->
-            Column(
-                Modifier.width(size).press(depth = 0.94f) { engine.music(source) { play(list) } },
-            ) {
-                Cover(music, list, size)
-                Words(list.title, Type.label, modifier = Modifier.padding(top = 8.dp))
+    Column(
+        Modifier.width(size).press(depth = 0.94f) {
+            engine.music(source) { play(music) }
+            onPlay()
+        },
+    ) {
+        Cover(engine.source<MusicSource>(source), music, size)
+        Words(music.title, Type.label, modifier = Modifier.padding(top = 8.dp))
+        if (showBy) Words(music.by, Type.label, soft)
+    }
+}
+
+/** What was played last, then the playlists. */
+@Composable
+private fun suggestions(source: MusicSource): List<Music> {
+    val recent by source.recent.collectAsState()
+    val playlists by source.playlists.collectAsState()
+    return remember(recent, playlists) { (recent + playlists).distinctBy { it.uri } }
+}
+
+private const val PODCASTS = "Podcasts"
+
+/** Rows of music to swipe through, one at a time. Rows without music are left out. */
+@Composable
+private fun Shelves(source: String, onPlay: () -> Unit = {}) {
+    val music = LocalEngine.current.source<MusicSource>(source)
+    val shelves =
+        listOf(
+                "Recent" to music.recent.collectAsState().value,
+                "Top artists" to music.topArtists.collectAsState().value,
+                PODCASTS to music.podcasts.collectAsState().value,
+                "Playlists" to music.playlists.collectAsState().value,
+            )
+            .filter { it.second.isNotEmpty() }
+    var chosen by remember { mutableStateOf<String?>(null) }
+    val (name, choices) = shelves.find { it.first == chosen } ?: shelves.firstOrNull() ?: return
+    if (shelves.size > 1)
+        Row(Modifier.padding(bottom = 16.dp), Arrangement.spacedBy(8.dp)) {
+            shelves.forEach { (label, _) -> Pill(label, label == name) { chosen = label } }
+        }
+    key(name) {
+        LazyRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            items(choices, key = { it.uri }) {
+                Choice(source, it, 132.dp, name == PODCASTS, onPlay)
             }
         }
     }
@@ -195,7 +246,8 @@ private fun Playlists(source: String, count: Int, size: Dp) {
 fun MusicWidget(w: WidgetConfig.Music, modifier: Modifier) {
     val open = LocalOpen.current
     val p = LocalPalette.current
-    val source = LocalEngine.current.source<MusicSource>(w.source)
+    val engine = LocalEngine.current
+    val source = engine.source<MusicSource>(w.source)
     val now = source.playback.collectAsState().value
     val speakers by source.speakers.collectAsState()
     val problem = problem(w.source)
@@ -205,7 +257,24 @@ fun MusicWidget(w: WidgetConfig.Music, modifier: Modifier) {
             val wide = maxWidth
             val tall = maxHeight
             if (now == null) {
-                if (tall < 180.dp)
+                val suggestions = suggestions(source)
+                val last = source.recent.collectAsState().value.firstOrNull()
+                if (tall < 180.dp && last != null)
+                    Row(
+                        Modifier.fillMaxWidth().align(Alignment.CenterStart),
+                        Arrangement.spacedBy(14.dp),
+                        Alignment.CenterVertically,
+                    ) {
+                        Cover(source, last, if (wide < 300.dp) 56.dp else 72.dp)
+                        Column(Modifier.weight(1f)) {
+                            Words(last.title, Type.title, lines = 2)
+                            Words(problem ?: "Play again", Type.label, soft, lines = 3)
+                        }
+                        PlayButton(false, if (wide < 300.dp) 48.dp else 56.dp) {
+                            engine.music(w.source) { play(last) }
+                        }
+                    }
+                else if (tall < 180.dp)
                     Row(
                         Modifier.align(Alignment.CenterStart),
                         Arrangement.spacedBy(14.dp),
@@ -232,11 +301,10 @@ fun MusicWidget(w: WidgetConfig.Music, modifier: Modifier) {
                             )
                         }
                         val count = if (wide > 460.dp) 4 else 3
-                        Playlists(
-                            w.source,
-                            count,
-                            minOf((wide - 14.dp * (count - 1)) / count, tall - 100.dp),
-                        )
+                        val size = minOf((wide - 14.dp * (count - 1)) / count, tall - 100.dp)
+                        Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                            suggestions.take(count).forEach { Choice(w.source, it, size) }
+                        }
                     }
                 return@BoxWithConstraints
             }
@@ -309,8 +377,17 @@ internal fun MusicDetail(d: Detail.Music) {
     var chosen by remember { mutableStateOf(source.speaker?.id) }
     val on = now?.speaker?.id ?: chosen
     val problem = problem(d.source)
+    var browsing by remember { mutableStateOf(false) }
     LaunchedEffect(source) { engine.music(d.source) { refreshSpeakers() } }
-    Column(Modifier.width(620.dp)) {
+    if (now != null && browsing) {
+        Column(Modifier.width(620.dp)) {
+            Heading("Play something else", problem ?: "Spotify")
+            Shelves(d.source) { browsing = false }
+            Pill("Back", modifier = Modifier.padding(top = 24.dp)) { browsing = false }
+        }
+        return
+    }
+    Column(Modifier.width(620.dp).verticalScroll(rememberScrollState())) {
         Heading("Music", problem ?: "Spotify")
         if (now != null) {
             Row(
@@ -322,11 +399,18 @@ internal fun MusicDetail(d: Detail.Music) {
                 Column(Modifier.weight(1f), Arrangement.spacedBy(4.dp)) {
                     Words(now.song.title, type(26.sp, 600), lines = 2)
                     Words(now.song.by, Type.body, soft, Modifier.padding(bottom = 8.dp))
-                    Controls(d.source, now, 64.dp, 52.dp)
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        Arrangement.SpaceBetween,
+                        Alignment.CenterVertically,
+                    ) {
+                        Controls(d.source, now, 64.dp, 52.dp)
+                        Pill("Something else") { browsing = true }
+                    }
                 }
             }
             Progress(now, Modifier.padding(top = 18.dp))
-        } else Playlists(d.source, 4, 144.dp)
+        } else Shelves(d.source)
         Words("Play on", Type.label, soft, Modifier.padding(top = 24.dp, bottom = 4.dp))
         speakers.forEach { s ->
             val here = s.id == on
