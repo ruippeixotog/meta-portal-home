@@ -77,7 +77,15 @@ sealed interface Detail {
 
     data object GeminiKey : Detail
 
-    data object Settings : Detail
+    data class Settings(val section: SettingsSection = SettingsSection.APPEARANCE) : Detail
+}
+
+/** The sections of the settings, in the order they are listed. */
+enum class SettingsSection(val title: String, val icon: ImageVector) {
+    APPEARANCE("Appearance", Icons.Rounded.Palette),
+    ACCOUNTS("Accounts", Icons.Rounded.AccountCircle),
+    ASSISTANT("Voice assistant", Icons.Rounded.Mic),
+    DASHBOARD("Dashboard", Icons.Rounded.Dashboard),
 }
 
 val LocalEngine = staticCompositionLocalOf<Engine> { error("No engine") }

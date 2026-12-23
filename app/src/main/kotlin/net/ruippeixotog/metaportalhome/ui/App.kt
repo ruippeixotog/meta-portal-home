@@ -103,8 +103,16 @@ fun App(
             ?: code?.let { Detail.SignInCode(it) }
             ?: page?.let { Detail.SignInPage(it) }
             ?: scan?.let { Detail.SignInScan(it) }
+    // A sign-in that began in the settings ends there, where its result is shown.
+    var afterSignIn by remember(engine) { mutableStateOf<Detail?>(null) }
     LaunchedEffect(login) {
-        if (login != null) detail = login else if (detail.isSignIn) detail = null
+        if (login != null) {
+            if (detail is Detail.Settings) afterSignIn = Detail.Settings(SettingsSection.ACCOUNTS)
+            detail = login
+        } else {
+            if (detail.isSignIn) detail = afterSignIn
+            afterSignIn = null
+        }
     }
     var touched by remember { mutableIntStateOf(0) }
     var idle by remember { mutableStateOf(false) }
@@ -212,7 +220,7 @@ fun App(
                             Type.label,
                             p.bad,
                             Modifier.align(Alignment.CenterStart).widthIn(max = 360.dp).press {
-                                detail = Detail.Settings
+                                detail = Detail.Settings(SettingsSection.DASHBOARD)
                             },
                             2,
                         )
@@ -232,7 +240,7 @@ fun App(
                                 onClick = home::openOriginal,
                             )
                         IconButton(Icons.Rounded.Settings, "Settings") {
-                            detail = Detail.Settings
+                            detail = Detail.Settings()
                         }
                     }
                 }

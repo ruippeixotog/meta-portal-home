@@ -67,7 +67,7 @@ The layout is one YAML file. Copy [config/demo.yaml](../config/demo.yaml) to `pr
 adb push private/home.yaml /sdcard/Android/data/net.ruippeixotog.metaportalhome/files/dashboard.yaml
 ```
 
-**From an address.** Enter it in **Settings → Layout address**. The file is read again every minute. The address must be reachable from the Portal without signing in, so keep it on your own network if the file holds a secret.
+**From an address.** Enter it in **Settings → Dashboard → Layout address**. The file is read again every minute. The address must be reachable from the Portal without signing in, so keep it on your own network if the file holds a secret.
 
 The address wins when both are set. The screen follows a change by itself, with no restart or rebuild. If the file has a mistake, the last good layout stays and the problem is shown at the bottom left.
 
@@ -306,7 +306,7 @@ Say **"Hey Portal"** and ask, in any language Gemini speaks. The answer is spoke
    assistant: {gemini_key: "…"}
    ```
 
-3. Turn on **"Hey Portal"** in Settings, and allow the microphone. Without this, the assistant works only from the microphone button.
+3. Turn on **"Hey Portal"** in **Settings → Voice assistant**, and allow the microphone. Without this, the assistant works only from the microphone button.
 
 It can tell you about the house, the weather, your calendar, your stocks and where you are, and it searches the web for the rest. It can't change your calendar or play music.
 
@@ -339,21 +339,24 @@ Press the gear at the bottom right.
 
 ![The settings screen](images/settings.jpg)
 
-| Setting | What it does |
-| --- | --- |
-| Sources | The state of each source that needs a sign-in, with **Sign in** and **Sign out** |
-| Voice assistant | Takes the Gemini key, and turns listening for the wake phrase on and off |
-| Home app | Makes the dashboard the Portal's home screen. See [Make it the home screen](#make-it-the-home-screen) |
-| Size | Makes everything smaller or larger. The Portal Mini starts on **Large** |
-| Background | Overrides the layout's `background` on this device |
-| Time of day | **Auto** follows the sun. Any other choice keeps that look, including light or dark cards, until you change it |
-| Layout address | Where to read the layout from. Leave it empty to use the file sent over USB |
+The sections are on the left. Under each name is its current state, in red when something needs your attention.
+
+| Section | Setting | What it does |
+| --- | --- | --- |
+| Appearance | Background | Overrides the layout's `background` on this device |
+| | Time of day | **Auto** follows the sun. Any other choice keeps that look, including light or dark cards, until you change it |
+| | Size | Makes everything smaller or larger. The Portal Mini starts on **Large** |
+| Accounts | Each source that needs a sign-in | Shows its state, with **Sign in** and **Sign out** |
+| Voice assistant | "Hey Portal" | Turns listening for the wake phrase on and off. It appears once there is a key |
+| | Gemini key | Takes the key, or removes it. See [Set up the voice assistant](#set-up-the-voice-assistant) |
+| Dashboard | Home app | Makes the dashboard the Portal's home screen. See [Make it the home screen](#make-it-the-home-screen) |
+| | Layout address | Where to read the layout from. Leave it empty to use the file sent over USB |
 
 These choices, the sign-ins and the calendars you picked stay on the device and are not written to the YAML file.
 
 ## Make it the home screen
 
-Turn on **Settings → Home app**, choose **Home** in Android's question and press **Set as default**. The dashboard then takes the place of the Portal's home screen, so it opens when the Portal starts and whenever you go home. Wait about 15 seconds before you restart or unplug the Portal, because Android does not save the choice at once.
+Turn on **Settings → Dashboard → Home app**, choose **Home** in Android's question and press **Set as default**. The dashboard then takes the place of the Portal's home screen, so it opens when the Portal starts and whenever you go home. Wait about 15 seconds before you restart or unplug the Portal, because Android does not save the choice at once.
 
 While it is on, a grid button next to the gear opens Meta's home screen, with your other apps. If the Portal's screensaver shows, tap it. Going home from there brings the dashboard back.
 
@@ -418,7 +421,7 @@ private class Porto(canvas: Canvas, s: Shades, sun: Sun) : Sketch(canvas, s, sun
 Background.PORTO -> Scene("Porto", ::porto)
 ```
 
-The settings entry, its preview, and the changes through the day follow from that line. Use **Settings → Time of day** to check each phase, then go back to **Auto**.
+The settings entry, its preview, and the changes through the day follow from that line. Use **Settings → Appearance → Time of day** to check each phase, then go back to **Auto**.
 
 What makes a scene work behind the widgets:
 
@@ -451,7 +454,7 @@ Format the code with `./gradlew ktfmtFormat`. Run the tests with `./gradlew :cor
 | "Can’t be reached, trying again" | Open the Home Assistant address in the Portal's own browser. A name that only works over a VPN won't work unless the Portal is on it |
 | A widget shows `—` | The entity's name is wrong, or it is unavailable in Home Assistant |
 | Google sign-in works but no events appear | The Calendar API may not be enabled in the client's project, or no calendar is turned on under the widget's sliders icon |
-| "Hey Portal" does nothing | The microphone at the bottom right is crossed out when the app isn't listening. Check the switch in Settings. Background noise and distance make the phrase harder to recognise, so try the microphone button too |
+| "Hey Portal" does nothing | The microphone at the bottom right is crossed out when the app isn't listening. Check the switch in **Settings → Voice assistant**. Background noise and distance make the phrase harder to recognise, so try the microphone button too |
 | "Gemini doesn’t offer the layout’s model" | Correct `model` under `assistant` in the layout |
 | "Gemini’s limit is used up for now" | The key's free limit was reached. Wait, or turn on billing for its project |
 | Google asks for a sign-in every week | The project is still in **Testing**. Publish it to **In production** |

@@ -7,9 +7,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
@@ -24,26 +21,20 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
 import com.google.zxing.qrcode.QRCodeWriter
-import java.time.Instant
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
-import net.ruippeixotog.metaportalhome.Ears
 import net.ruippeixotog.metaportalhome.Layout
 import net.ruippeixotog.metaportalhome.LoginScan
 import net.ruippeixotog.metaportalhome.Settings
 import net.ruippeixotog.metaportalhome.core.*
 import net.ruippeixotog.metaportalhome.core.sources.*
-import net.ruippeixotog.metaportalhome.ui.backgrounds.scene
 
 @Composable
 fun DetailBody(
@@ -70,7 +61,7 @@ fun DetailBody(
         is Detail.SignInForm -> SignInFormDetail(detail.name)
         is Detail.SignInPage -> SignInPageDetail(detail.page)
         Detail.GeminiKey -> GeminiKeyDetail()
-        Detail.Settings -> SettingsDetail(settings, layout, background, sun)
+        is Detail.Settings -> SettingsDetail(detail.section, settings, layout, background, sun)
     }
 
 @Composable
@@ -726,261 +717,5 @@ private fun SignInScanDetail(scan: LoginScan) {
                 Pill("Sign in here instead") { login.start(scan.key, here = true) {} }
             }
         }
-    }
-}
-
-@Composable
-private fun SettingsDetail(settings: Settings, layout: Layout, background: Background, sun: Sun) {
-    val engine = LocalEngine.current
-    val signIn = LocalSignIn.current
-    val p = LocalPalette.current
-    val scale by settings.scale.collectAsState()
-    val url by settings.layoutUrl.collectAsState()
-    val error by layout.error.collectAsState()
-    val loginError by engine.login.error.collectAsState()
-    val focus = LocalFocusManager.current
-    Column(Modifier.width(760.dp).verticalScroll(rememberScrollState())) {
-        Heading("Settings")
-        engine.config.sources.forEach { (key, source) ->
-            // Sources without a sign-in have nothing to set.
-            val status = (engine.sources[key]?.status ?: return@forEach).collectAsState().value
-            val note =
-                loginError?.takeIf { it.first == key }?.second
-                    ?: if (engine.config.demo) "Sample data"
-                    else
-                        when (status) {
-                            Status.ONLINE -> "Connected"
-                            Status.CONNECTING -> "Connecting"
-                            Status.OFFLINE -> "Can’t be reached, trying again"
-                            Status.SIGN_IN -> "Not signed in"
-                        }
-            Setting(source.title, note) {
-                if (!engine.config.demo)
-                    Pill(
-                        if (status == Status.SIGN_IN) "Sign in" else "Sign out",
-                        status == Status.SIGN_IN,
-                    ) {
-                        if (status == Status.SIGN_IN) signIn(key) else engine.login.signOut(key)
-                    }
-            }
-        }
-        val home = LocalHome.current
-        val isHome by home.active.collectAsState()
-        val blocked by home.blocked.collectAsState()
-        Setting(
-            "Home app",
-            if (blocked && !isHome)
-                "Android was told not to ask again. The guide shows how to turn this on over USB"
-            else "Opens when the Portal starts, and in place of its home screen",
-        ) {
-            Toggle(isHome, "Home app", home::set)
-        }
-        AssistantSettings(settings)
-        Words("Size", Type.title, modifier = Modifier.padding(top = 18.dp, bottom = 10.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            listOf("Small" to 0.9f, "Standard" to 1f, "Large" to 1.12f, "Larger" to 1.25f)
-                .forEach { (name, value) ->
-                    Pill(name, abs(scale - value) < 0.01f) { settings.setScale(value) }
-                }
-        }
-        Words("Background", Type.title, modifier = Modifier.padding(top = 26.dp, bottom = 10.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Background.entries.forEach { view ->
-                val picture = picture(view, sun, 320)
-                Column(
-                    Modifier.width(150.dp).press(depth = 0.95f) { settings.setBackground(view) },
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Box(
-                        Modifier.fillMaxWidth()
-                            .aspectRatio(1.6f)
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(if (view == background) p.amber else p.raised)
-                            .padding(3.dp)
-                            .clip(RoundedCornerShape(13.dp))
-                            .background(p.background),
-                    ) {
-                        picture?.let {
-                            Image(
-                                it,
-                                null,
-                                Modifier.fillMaxSize(),
-                                contentScale = ContentScale.Crop,
-                            )
-                        }
-                    }
-                    Words(
-                        view.scene.name,
-                        Type.label,
-                        if (view == background) ink else soft,
-                        Modifier.padding(top = 6.dp),
-                    )
-                }
-            }
-        }
-        val fixedSun by settings.fixedSun.collectAsState()
-        Words("Time of day", Type.title, modifier = Modifier.padding(top = 22.dp))
-        val place = LocalPlace.current
-        val sunText =
-            remember(place) {
-                val at = place?.let { p ->
-                    listOf(true, false).map { Sun.next(it, Instant.now(), p)?.clock() }
-                }
-                if (at == null || null in at) "Auto is light from 08:00 to 18:00"
-                else "Auto follows the sun: up at ${at[0]}, down at ${at[1]}"
-            }
-        Words(sunText, Type.label, soft, Modifier.padding(bottom = 10.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf(
-                    "Auto" to null,
-                    "Sunrise" to Sun(1.0, true),
-                    "Day" to Sun(40.0, false),
-                    "Golden" to Sun(5.0, false),
-                    "Sunset" to Sun(1.0, false),
-                    "Dusk" to Sun(-4.0, false),
-                    "Night" to Sun(-30.0, false),
-                )
-                .forEach { (name, value) ->
-                    Pill(name, fixedSun == value) { settings.setFixedSun(value) }
-                }
-        }
-        Words("Layout address", Type.title, modifier = Modifier.padding(top = 26.dp))
-        Words(
-            "Leave empty to use the file sent over USB",
-            Type.label,
-            soft,
-            Modifier.padding(bottom = 10.dp),
-        )
-        var text by remember { mutableStateOf(url) }
-        Field(text, { text = it }, KeyboardType.Uri) {
-            settings.setLayoutUrl(text)
-            focus.clearFocus()
-        }
-        error?.let { Words(it, Type.body, p.bad, Modifier.padding(top = 12.dp), 4) }
-    }
-}
-
-/** A line of text to type, finished with the keyboard's Done. */
-@Composable
-private fun Field(
-    text: String,
-    onChange: (String) -> Unit,
-    type: KeyboardType,
-    modifier: Modifier = Modifier,
-    onDone: () -> Unit,
-) {
-    val p = LocalPalette.current
-    BasicTextField(
-        text,
-        onChange,
-        modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(p.raised).padding(20.dp),
-        textStyle = Type.body.copy(color = p.ink),
-        singleLine = true,
-        cursorBrush = SolidColor(p.amber),
-        keyboardOptions =
-            KeyboardOptions(
-                autoCorrectEnabled = false,
-                keyboardType = type,
-                imeAction = ImeAction.Done,
-            ),
-        keyboardActions = KeyboardActions(onDone = { onDone() }),
-    )
-}
-
-private fun either(words: List<String>) = words.joinToString(" or ") { "“$it”" }
-
-/** One row of the settings, with its [control] at the end. A [long] text can take two lines. */
-@Composable
-private fun Setting(
-    title: String,
-    note: String,
-    long: Boolean = false,
-    control: @Composable () -> Unit,
-) {
-    val lines = if (long) 2 else 1
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = 68.dp),
-        Arrangement.SpaceBetween,
-        Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f).padding(end = if (long) 20.dp else 0.dp)) {
-            Words(title, Type.title, lines = lines)
-            Words(note, Type.label, soft, lines = lines)
-        }
-        control()
-    }
-}
-
-@Composable
-private fun AssistantSettings(settings: Settings) {
-    val assistant = LocalAssistant.current
-    val engine = LocalEngine.current
-    val entered by assistant.key.value.collectAsState()
-    val wake by settings.wake.collectAsState()
-    val allowed by assistant.hearing.allowed.collectAsState()
-    val ears by assistant.hearing.ears.collectAsState()
-    val unknown by assistant.hearing.unknown.collectAsState()
-    val phrases = engine.config.assistant.wakePhrases
-    val houseFull by engine.assistantTools.houseFull.collectAsState()
-    val fromLayout = engine.config.assistant.geminiKey.isNotEmpty()
-    val open = LocalOpen.current
-    Setting(
-        "Voice assistant",
-        when {
-            entered == null && !fromLayout -> "Needs a Gemini key"
-            houseFull == false -> "Works with this dashboard’s devices. See the guide to add more"
-            else -> "Ready. Press the microphone next to the gear to talk"
-        },
-        long = true,
-    ) {
-        Pill(if (entered == null) "Enter key" else "Remove key", entered == null && !fromLayout) {
-            if (entered == null) open(Detail.GeminiKey) else assistant.key.set("")
-        }
-    }
-    if (entered != null || fromLayout)
-        Setting(
-            either(phrases),
-            when {
-                wake && !allowed ->
-                    "The microphone isn’t allowed. Turn this off and on to ask again"
-                wake && ears == Ears.PREPARING -> "Getting ready"
-                wake && unknown.isNotEmpty() ->
-                    "The speech model doesn’t know ${either(unknown)}. Change the phrase in the layout"
-                wake && ears == Ears.FAILED -> "The microphone can’t be used right now"
-                else ->
-                    "Say ${if (phrases.size > 1) "one" else "it"} to start talking, whenever the dashboard is showing"
-            },
-            long = true,
-        ) {
-            Toggle(wake, "Listen for the wake phrase") {
-                settings.setWake(it)
-                if (it && !allowed) assistant.askPermission()
-            }
-        }
-}
-
-@Composable
-private fun GeminiKeyDetail() {
-    val assistant = LocalAssistant.current
-    val open = LocalOpen.current
-    var text by remember { mutableStateOf("") }
-    Column(Modifier.width(720.dp)) {
-        Heading(
-            "Set up the voice assistant",
-            "On your phone or computer, create a free key at aistudio.google.com/apikey, then type it here",
-        )
-        Field(text, { text = it }, KeyboardType.Password) {
-            if (text.isNotBlank()) {
-                assistant.key.set(text)
-                open(Detail.Settings)
-            }
-        }
-        Words(
-            "Once you start talking to it, your voice and what it looks up go to Google. Nothing is sent before that",
-            Type.label,
-            soft,
-            Modifier.padding(top = 14.dp),
-            2,
-        )
     }
 }
