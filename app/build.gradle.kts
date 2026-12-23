@@ -1,6 +1,6 @@
-import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import java.net.URI
 import java.security.MessageDigest
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
     id("com.android.application")
@@ -8,26 +8,36 @@ plugins {
     kotlin("plugin.compose")
 }
 
-/** Downloads the speech model that recognises the wake phrase, which is too large for the repository. */
+/**
+ * Downloads the speech model that recognises the wake phrase, which is too large for the
+ * repository.
+ */
 abstract class SpeechModel : DefaultTask() {
     @get:Input abstract val url: Property<String>
     @get:Input abstract val sha256: Property<String>
     @get:OutputDirectory abstract val folder: DirectoryProperty
 
-    @TaskAction fun download() {
+    @TaskAction
+    fun download() {
         val bytes = URI(url.get()).toURL().openStream().use { it.readBytes() }
-        val sum = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+        val sum =
+            MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") {
+                "%02x".format(it)
+            }
         check(sum == sha256.get()) { "The speech model at ${url.get()} is not the expected file" }
         folder.get().file(url.get().substringAfterLast('/')).asFile.writeBytes(bytes)
     }
 }
 
-val speechModel = tasks.register<SpeechModel>("speechModel") {
-    url = "https://alphacephei.com/vosk/models/vosk-model-small-en-us-0.15.zip"
-    sha256 = "30f26242c4eb449f948e42cb302dd7a686cb29a3423a8367f99ff41780942498"
-}
+val speechModel =
+    tasks.register<SpeechModel>("speechModel") {
+        url = "https://alphacephei.com/vosk/models/vosk-model-small-en-us-0.15.zip"
+        sha256 = "30f26242c4eb449f948e42cb302dd7a686cb29a3423a8367f99ff41780942498"
+    }
 
-androidComponents.onVariants { it.sources.assets?.addGeneratedSourceDirectory(speechModel, SpeechModel::folder) }
+androidComponents.onVariants {
+    it.sources.assets?.addGeneratedSourceDirectory(speechModel, SpeechModel::folder)
+}
 
 android {
     namespace = "net.ruippeixotog.metaportalhome"
@@ -44,11 +54,17 @@ android {
     buildTypes {
         release {
             isMinifyEnabled = true
-            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
             signingConfig = signingConfigs.getByName("debug")
         }
     }
-    compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
     buildFeatures { compose = true }
     sourceSets["main"].assets.srcDir("../config")
     packaging { resources.excludes += "/META-INF/{AL2.0,LGPL2.1,versions/**}" }

@@ -1,0 +1,380 @@
+package net.ruippeixotog.metaportalhome.core
+
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZoneId
+import java.time.temporal.ChronoUnit
+import kotlin.math.PI
+import kotlin.math.sin
+import kotlin.random.Random
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.addJsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
+
+/** Sample data for every widget in a dashboard, which answers to its controls. */
+class DemoHome(config: DashboardConfig, private val zone: ZoneId = ZoneId.systemDefault()) :
+    HomeSource {
+    override val status = MutableStateFlow(Status.ONLINE)
+    override val states =
+        MutableStateFlow(
+            config.pages
+                .flatMap { it.widgets }
+                .flatMap { w -> w.entities.mapIndexed { i, id -> sample(w, id, i) } }
+                .associateBy { it.id },
+        )
+
+    private fun sample(widget: WidgetConfig, id: String, index: Int): Entity =
+        when (widget) {
+            is WidgetConfig.Light ->
+                Entity(
+                    id,
+                    if (id.hashCode() % 3 == 0) "off" else "on",
+                    buildJsonObject {
+                        put("brightness", 178)
+                        put("color_temp_kelvin", 2900)
+                        put("min_color_temp_kelvin", 2000)
+                        put("max_color_temp_kelvin", 6500)
+                        putJsonArray("supported_color_modes") {
+                            add("color_temp")
+                            add("xy")
+                        }
+                        put("color_mode", "color_temp")
+                    },
+                )
+            is WidgetConfig.Switch ->
+                if (index == 0) Entity(id, "on")
+                else
+                    Entity(
+                        id,
+                        "42",
+                        buildJsonObject {
+                            put("unit_of_measurement", "W")
+                            put("device_class", "power")
+                        },
+                    )
+            is WidgetConfig.Sensors ->
+                when {
+                    "humid" in id -> Entity(id, "52", unit("%", "humidity"))
+                    "temp" in id -> Entity(id, "21.4", unit("°C", "temperature"))
+                    "illum" in id -> Entity(id, "120", unit("lx", "illuminance"))
+                    id.startsWith("binary_sensor") ->
+                        Entity(
+                            id,
+                            "off",
+                            buildJsonObject {
+                                put(
+                                    "device_class",
+                                    if ("motion" in id || "occup" in id) "occupancy" else "door",
+                                )
+                            },
+                        )
+                    else -> Entity(id, "318", unit("W", "power"))
+                }
+            is WidgetConfig.Climate ->
+                Entity(
+                    id,
+                    "heat",
+                    buildJsonObject {
+                        put("current_temperature", 20.5)
+                        put("temperature", 21)
+                        put("min_temp", 7)
+                        put("max_temp", 30)
+                        put("target_temp_step", 0.5)
+                        put("hvac_action", "heating")
+                        putJsonArray("hvac_modes") {
+                            add("off")
+                            add("heat")
+                            add("cool")
+                            add("auto")
+                        }
+                    },
+                )
+            is WidgetConfig.Media ->
+                Entity(
+                    id,
+                    "playing",
+                    buildJsonObject {
+                        put("media_title", "Evening Mix")
+                        put("media_artist", "Sample Artist")
+                        put("volume_level", 0.4)
+                        put("supported_features", 0xFFFF)
+                    },
+                )
+            is WidgetConfig.EnergyRates ->
+                Entity(
+                    id,
+                    "2026",
+                    buildJsonObject {
+                        val start =
+                            LocalDate.now(zone)
+                                .plusDays(index.toLong())
+                                .atStartOfDay(zone)
+                                .toInstant()
+                        putJsonArray("rates") {
+                            for (i in 0 until 48) addJsonObject {
+                                val evening = if (i in 32..37) 0.14 else 0.0
+                                put("start", start.plusSeconds(i * 1800L).toString())
+                                put("end", start.plusSeconds((i + 1) * 1800L).toString())
+                                put(
+                                    "value_inc_vat",
+                                    0.215 +
+                                        0.05 * sin((i - 14) / 48.0 * 2 * PI) +
+                                        evening +
+                                        0.01 * sin(i * 2.3),
+                                )
+                            }
+                        }
+                    },
+                )
+            else -> Entity(id, "unknown")
+        }
+
+    private fun unit(unit: String, kind: String) = buildJsonObject {
+        put("unit_of_measurement", unit)
+        put("device_class", kind)
+    }
+
+    override suspend fun call(
+        domain: String,
+        service: String,
+        entity: String,
+        data: Map<String, JsonElement>,
+    ) {
+        delay(120)
+        states.update { all ->
+            val e = all[entity] ?: return@update all
+            val attributes = HashMap(e.attributes)
+            data["brightness_pct"]?.let {
+                attributes["brightness"] = JsonPrimitive((it.text()!!.toDouble() * 2.55).toInt())
+            }
+            data["color_temp_kelvin"]?.let {
+                attributes["color_temp_kelvin"] = it
+                attributes["color_mode"] = JsonPrimitive("color_temp")
+                attributes.remove("hs_color")
+            }
+            data["hs_color"]?.let {
+                attributes["hs_color"] = it
+                attributes["color_mode"] = JsonPrimitive("hs")
+            }
+            for (key in listOf("temperature", "volume_level")) data[key]?.let {
+                attributes[key] = it
+            }
+            val state =
+                when (service) {
+                    "turn_on" -> if (domain == "media_player") "playing" else "on"
+                    "turn_off" -> "off"
+                    "toggle" -> if (e.isOn) "off" else "on"
+                    "media_play_pause" -> if (e.state == "playing") "paused" else "playing"
+                    "set_hvac_mode" -> data["hvac_mode"].text() ?: e.state
+                    else -> e.state
+                }
+            all +
+                (entity to
+                    e.copy(
+                        state = state,
+                        attributes = JsonObject(attributes),
+                        changed = Instant.now(),
+                    ))
+        }
+    }
+
+    override suspend fun history(entity: String, hours: Long): List<Point> {
+        val now = Instant.now()
+        val value = states.value[entity]?.number ?: return emptyList()
+        val random = Random(entity.hashCode())
+        val steps = 96
+        return List(steps + 1) { i ->
+            val drift = sin(i / 96.0 * 2 * PI) - sin(2 * PI)
+            Point(
+                now.minusSeconds(hours * 3600 * (steps - i) / steps),
+                value *
+                    (1 + 0.07 * drift + if (i == steps) 0.0 else random.nextDouble(-0.006, 0.006)),
+            )
+        }
+    }
+
+    override suspend fun image(path: String): ByteArray? = null
+}
+
+class DemoWeather(zone: ZoneId = ZoneId.systemDefault()) : WeatherSource {
+    override val report =
+        MutableStateFlow<WeatherReport?>(
+            WeatherReport(
+                LocalTime.now(zone).let {
+                    WeatherReport.Now(Sky.PARTLY_CLOUDY, it.hour !in 7..18, 14.0, 12.0, 71.0, 13.0)
+                },
+                List(25) { i ->
+                    val time = Instant.now().truncatedTo(ChronoUnit.HOURS).plusSeconds(i * 3600L)
+                    val hour = time.atZone(zone).hour
+                    WeatherReport.Hour(
+                        time,
+                        listOf(Sky.PARTLY_CLOUDY, Sky.CLOUDY, Sky.RAIN, Sky.CLOUDY, Sky.CLEAR)[
+                            (i / 3) % 5],
+                        hour !in 7..18,
+                        13 + 3 * sin((hour - 8) / 24.0 * 2 * PI),
+                        listOf(10, 20, 70, 30, 0)[(i / 3) % 5],
+                    )
+                },
+                List(7) { i ->
+                    WeatherReport.Day(
+                        LocalDate.now(zone).plusDays(i.toLong()),
+                        listOf(
+                            Sky.PARTLY_CLOUDY,
+                            Sky.RAIN,
+                            Sky.CLEAR,
+                            Sky.CLOUDY,
+                            Sky.HEAVY_RAIN,
+                            Sky.CLEAR,
+                            Sky.PARTLY_CLOUDY,
+                        )[i],
+                        listOf(15, 13, 16, 14, 12, 15, 16)[i].toDouble(),
+                        listOf(9, 8, 7, 9, 8, 6, 8)[i].toDouble(),
+                        listOf(20, 80, 0, 30, 95, 5, 10)[i],
+                    )
+                },
+            ),
+        )
+}
+
+class DemoCalendar(zone: ZoneId = ZoneId.systemDefault()) : CalendarSource {
+    override val status = MutableStateFlow(Status.ONLINE)
+    override val calendars =
+        MutableStateFlow(
+            listOf(
+                CalendarInfo("Family", "Family", 0xFF5CC49A, true),
+                CalendarInfo("Personal", "Personal", 0xFFF08BA6, true),
+                CalendarInfo("Work", "Work", 0xFF6EA8FE, true),
+            ),
+        )
+    override val events =
+        MutableStateFlow<List<CalendarEvent>?>(
+            run {
+                val today = LocalDate.now(zone)
+                fun event(
+                    day: Long,
+                    from: String,
+                    to: String,
+                    title: String,
+                    calendar: String,
+                    color: Long,
+                    place: String? = null,
+                    guests: List<String> = emptyList(),
+                ) =
+                    CalendarEvent(
+                        "$day$title",
+                        title,
+                        today
+                            .plusDays(day)
+                            .atTime(java.time.LocalTime.parse(from))
+                            .atZone(zone)
+                            .toInstant(),
+                        today
+                            .plusDays(day)
+                            .atTime(java.time.LocalTime.parse(to))
+                            .atZone(zone)
+                            .toInstant(),
+                        false,
+                        calendar,
+                        calendar,
+                        color,
+                        place,
+                        null,
+                        guests,
+                    )
+                val blue = 0xFF6EA8FE
+                val green = 0xFF5CC49A
+                val pink = 0xFFF08BA6
+                listOf(
+                    CalendarEvent(
+                        "trip",
+                        "Sample holiday",
+                        today.plusDays(2).atStartOfDay(zone).toInstant(),
+                        today.plusDays(5).atStartOfDay(zone).toInstant(),
+                        true,
+                        "Family",
+                        "Family",
+                        green,
+                    ),
+                    CalendarEvent(
+                        "day",
+                        "Sample birthday",
+                        today.atStartOfDay(zone).toInstant(),
+                        today.plusDays(1).atStartOfDay(zone).toInstant(),
+                        true,
+                        "Family",
+                        "Family",
+                        green,
+                    ),
+                    event(
+                        0,
+                        "09:30",
+                        "10:00",
+                        "Team stand-up",
+                        "Work",
+                        blue,
+                        guests = listOf("Alex", "Sam"),
+                    ),
+                    event(0, "13:00", "14:00", "Lunch with Alex", "Personal", pink, "Corner Café"),
+                    event(
+                        0,
+                        "16:00",
+                        "17:00",
+                        "Design review",
+                        "Work",
+                        blue,
+                        "Room 2",
+                        listOf("Alex", "Sam", "Kim"),
+                    ),
+                    event(0, "19:30", "21:00", "Football", "Personal", pink, "Sports hall"),
+                    event(1, "10:00", "11:00", "Dentist", "Personal", pink, "High Street"),
+                    event(1, "15:00", "15:30", "Weekly catch-up", "Work", blue),
+                    event(3, "20:00", "22:00", "Dinner with friends", "Family", green),
+                    event(4, "11:00", "12:00", "Planning", "Work", blue),
+                    event(6, "09:00", "10:00", "Gym", "Personal", pink),
+                )
+            },
+        )
+}
+
+class DemoStocks : StockSource {
+    override suspend fun quote(symbol: String, range: StockRange): Quote {
+        val random = Random(symbol.hashCode() * 31 + range.ordinal)
+        val seconds =
+            longArrayOf(28_800, 5 * 86_400L, 30 * 86_400L, 365 * 86_400L, 5 * 365 * 86_400L)[
+                range.ordinal]
+        val base = 40 + Random(symbol.hashCode()).nextDouble() * 200
+        val walk =
+            DoubleArray(81).also { a ->
+                for (i in 1..80) a[i] = a[i - 1] + random.nextDouble(-1.0, 1.08)
+            }
+        val size = 0.0012 * (1 + range.ordinal * 2.5)
+        val points = walk.mapIndexed { i, v ->
+            Point(
+                Instant.now().minusSeconds(seconds * (80 - i) / 80),
+                base * (1 + (v - walk.last()) * size),
+            )
+        }
+        return Quote(
+            symbol,
+            symbol,
+            "EUR",
+            "Sample data",
+            base,
+            points.first().value,
+            points,
+            base * .985,
+            base * 1.012,
+            base * .74,
+            base * 1.09,
+        )
+    }
+}

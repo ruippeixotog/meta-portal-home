@@ -15,16 +15,23 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import java.util.concurrent.TimeUnit
 import net.ruippeixotog.metaportalhome.ui.App
 import okhttp3.OkHttpClient
-import java.util.concurrent.TimeUnit
 
 class MainActivity : ComponentActivity() {
-    private val http = OkHttpClient.Builder().pingInterval(30, TimeUnit.SECONDS).connectTimeout(10, TimeUnit.SECONDS).build()
+    private val http =
+        OkHttpClient.Builder()
+            .pingInterval(30, TimeUnit.SECONDS)
+            .connectTimeout(10, TimeUnit.SECONDS)
+            .build()
 
     private lateinit var home: HomeApp
     private lateinit var hearing: Hearing
-    private val permission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { hearing.checkPermission() }
+    private val permission =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) {
+            hearing.checkPermission()
+        }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -43,8 +50,18 @@ class MainActivity : ComponentActivity() {
             if (current != null) {
                 val engine = remember(current) { Engine(current, http, tokens, settings) }
                 DisposableEffect(engine) { onDispose { engine.close() } }
-                BackHandler { }
-                App(engine, settings, layout, home, hearing, key, { permission.launch(Manifest.permission.RECORD_AUDIO) }, ::browse, ::dim)
+                BackHandler {}
+                App(
+                    engine,
+                    settings,
+                    layout,
+                    home,
+                    hearing,
+                    key,
+                    { permission.launch(Manifest.permission.RECORD_AUDIO) },
+                    ::browse,
+                    ::dim,
+                )
             }
         }
     }
@@ -70,15 +87,25 @@ class MainActivity : ComponentActivity() {
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         @Suppress("DEPRECATION")
-        if (hasFocus) window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or View.SYSTEM_UI_FLAG_FULLSCREEN or
-            View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_LAYOUT_STABLE or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
-            View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+        if (hasFocus)
+            window.decorView.systemUiVisibility =
+                View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or
+                    View.SYSTEM_UI_FLAG_FULLSCREEN or
+                    View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
+                    View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
+                    View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
+                    View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
     }
 
-    private fun browse(url: String) = runOnUiThread { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+    private fun browse(url: String) = runOnUiThread {
+        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+    }
 
     /** Sets the screen's brightness from 0 to 1, or back to the device's own when null. */
     private fun dim(level: Float?) {
-        window.attributes = window.attributes.apply { screenBrightness = level ?: WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE }
+        window.attributes =
+            window.attributes.apply {
+                screenBrightness = level ?: WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+            }
     }
 }

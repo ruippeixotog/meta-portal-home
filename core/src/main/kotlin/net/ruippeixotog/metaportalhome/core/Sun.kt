@@ -10,9 +10,14 @@ data class Place(val latitude: Double, val longitude: Double)
 
 /** The sun's height over the horizon in degrees, and whether it is climbing. */
 data class Sun(val height: Double, val rising: Boolean) {
-    /** The sky is dark enough for a dark screen. An evening turns dark as the sun nears the horizon. */
-    val dark get() = height < if (rising) -1.0 else 2.5
-    val up get() = height > -0.8
+    /**
+     * The sky is dark enough for a dark screen. An evening turns dark as the sun nears the horizon.
+     */
+    val dark
+        get() = height < if (rising) -1.0 else 2.5
+
+    val up
+        get() = height > -0.8
 
     companion object {
         fun at(time: Instant, place: Place): Sun {
@@ -20,9 +25,16 @@ data class Sun(val height: Double, val rising: Boolean) {
             return Sun(now, height(time.plusSeconds(120), place) > now)
         }
 
-        /** The next time the sun comes up, or goes down, to the minute. Null where that does not happen within a day. */
+        /**
+         * The next time the sun comes up, or goes down, to the minute. Null where that does not
+         * happen within a day.
+         */
         fun next(up: Boolean, from: Instant, place: Place): Instant? =
-            (1..1450L).map { from.plusSeconds(it * 60) }.zipWithNext().firstOrNull { (a, b) -> at(a, place).up != up && at(b, place).up == up }?.second
+            (1..1450L)
+                .map { from.plusSeconds(it * 60) }
+                .zipWithNext()
+                .firstOrNull { (a, b) -> at(a, place).up != up && at(b, place).up == up }
+                ?.second
 
         /** Low-precision solar position, good to a few hundredths of a degree. */
         private fun height(time: Instant, place: Place): Double {
@@ -36,7 +48,10 @@ data class Sun(val height: Double, val rising: Boolean) {
             val ascension = kotlin.math.atan2(cos(tilt) * sin(along), cos(along))
             val sidereal = (280.46061837 + 360.98564736629 * days + place.longitude) * rad
             val latitude = place.latitude * rad
-            return asin(sin(latitude) * sin(declination) + cos(latitude) * cos(declination) * cos(sidereal - ascension)) / rad
+            return asin(
+                sin(latitude) * sin(declination) +
+                    cos(latitude) * cos(declination) * cos(sidereal - ascension),
+            ) / rad
         }
     }
 }

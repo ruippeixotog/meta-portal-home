@@ -7,7 +7,9 @@ import com.charleskorn.kaml.YamlException
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
-/** The dashboard as written in YAML. Independent of any device: each backend decides how to draw it. */
+/**
+ * The dashboard as written in YAML. Independent of any device: each backend decides how to draw it.
+ */
 @Serializable
 data class DashboardConfig(
     val theme: ThemeMode = ThemeMode.AUTO,
@@ -34,7 +36,10 @@ enum class Background {
     @SerialName("plain") PLAIN,
 }
 
-/** The idle clock appears after [after] minutes without a touch; the screen is dimmed from [nightFrom] to [nightTo]. */
+/**
+ * The idle clock appears after [after] minutes without a touch; the screen is dimmed from
+ * [nightFrom] to [nightTo].
+ */
 @Serializable
 data class IdleConfig(
     val after: Int = 5,
@@ -43,8 +48,9 @@ data class IdleConfig(
 )
 
 /**
- * The voice assistant. A key entered on the device wins over [geminiKey]. Any of [wakePhrases] starts a conversation. [searchModel] answers web questions when
- * the key doesn't let [model] search. Both must be models of the Gemini Live API.
+ * The voice assistant. A key entered on the device wins over [geminiKey]. Any of [wakePhrases]
+ * starts a conversation. [searchModel] answers web questions when the key doesn't let [model]
+ * search. Both must be models of the Gemini Live API.
  */
 @Serializable
 data class AssistantConfig(
@@ -56,22 +62,25 @@ data class AssistantConfig(
 
 @Serializable
 sealed interface SourceConfig {
-    @Serializable @SerialName("homeassistant")
+    @Serializable
+    @SerialName("homeassistant")
     data class HomeAssistant(val name: String? = null, val url: String) : SourceConfig
 
-    @Serializable @SerialName("google_calendar")
+    @Serializable
+    @SerialName("google_calendar")
     data class GoogleCalendar(
         val name: String? = null,
         @SerialName("client_id") val clientId: String = "",
         @SerialName("client_secret") val clientSecret: String = "",
     ) : SourceConfig
 
-    @Serializable @SerialName("stocks")
-    data class Stocks(val name: String? = null) : SourceConfig
+    @Serializable @SerialName("stocks") data class Stocks(val name: String? = null) : SourceConfig
 
     /** Weather forecasts for one place. */
-    @Serializable @SerialName("open_meteo")
-    data class OpenMeteo(val name: String? = null, val latitude: Double, val longitude: Double) : SourceConfig
+    @Serializable
+    @SerialName("open_meteo")
+    data class OpenMeteo(val name: String? = null, val latitude: Double, val longitude: Double) :
+        SourceConfig
 }
 
 @Serializable
@@ -81,14 +90,11 @@ data class PageConfig(
     val widgets: List<WidgetConfig>,
 )
 
-@Serializable
-data class GridSize(val columns: Int = 12, val rows: Int = 8)
+@Serializable data class GridSize(val columns: Int = 12, val rows: Int = 8)
 
-@Serializable
-data class EntityRef(val entity: String, val name: String? = null)
+@Serializable data class EntityRef(val entity: String, val name: String? = null)
 
-@Serializable
-data class StockRef(val symbol: String, val name: String? = null)
+@Serializable data class StockRef(val symbol: String, val name: String? = null)
 
 @Serializable
 enum class CalendarView {
@@ -105,119 +111,186 @@ sealed interface WidgetConfig {
     /** Columns and rows covered. */
     val size: List<Int>
     val source: String?
-    val entities: List<String> get() = emptyList()
+    val entities: List<String>
+        get() = emptyList()
 
-    @Serializable @SerialName("clock")
+    @Serializable
+    @SerialName("clock")
     data class Clock(override val at: List<Int>, override val size: List<Int>) : WidgetConfig {
-        override val source: String? get() = null
+        override val source: String?
+            get() = null
     }
 
-    @Serializable @SerialName("weather")
+    @Serializable
+    @SerialName("weather")
     data class Weather(
-        override val at: List<Int>, override val size: List<Int>, override val source: String,
+        override val at: List<Int>,
+        override val size: List<Int>,
+        override val source: String,
         val name: String? = null,
     ) : WidgetConfig
 
-    @Serializable @SerialName("light")
+    @Serializable
+    @SerialName("light")
     data class Light(
-        override val at: List<Int>, override val size: List<Int>, override val source: String,
-        val entity: String, val name: String? = null,
+        override val at: List<Int>,
+        override val size: List<Int>,
+        override val source: String,
+        val entity: String,
+        val name: String? = null,
     ) : WidgetConfig {
-        override val entities get() = listOf(entity)
+        override val entities
+            get() = listOf(entity)
     }
 
-    @Serializable @SerialName("switch")
+    @Serializable
+    @SerialName("switch")
     data class Switch(
-        override val at: List<Int>, override val size: List<Int>, override val source: String,
-        val entity: String, val name: String? = null, val icon: String? = null,
+        override val at: List<Int>,
+        override val size: List<Int>,
+        override val source: String,
+        val entity: String,
+        val name: String? = null,
+        val icon: String? = null,
         /** A power sensor shown under the name. */
         val power: String? = null,
     ) : WidgetConfig {
-        override val entities get() = listOfNotNull(entity, power)
+        override val entities
+            get() = listOfNotNull(entity, power)
     }
 
-    @Serializable @SerialName("sensors")
+    @Serializable
+    @SerialName("sensors")
     data class Sensors(
-        override val at: List<Int>, override val size: List<Int>, override val source: String,
-        val title: String, val items: List<EntityRef>,
+        override val at: List<Int>,
+        override val size: List<Int>,
+        override val source: String,
+        val title: String,
+        val items: List<EntityRef>,
     ) : WidgetConfig {
-        override val entities get() = items.map { it.entity }
+        override val entities
+            get() = items.map { it.entity }
     }
 
-    @Serializable @SerialName("climate")
+    @Serializable
+    @SerialName("climate")
     data class Climate(
-        override val at: List<Int>, override val size: List<Int>, override val source: String,
-        val entity: String, val name: String? = null,
+        override val at: List<Int>,
+        override val size: List<Int>,
+        override val source: String,
+        val entity: String,
+        val name: String? = null,
     ) : WidgetConfig {
-        override val entities get() = listOf(entity)
+        override val entities
+            get() = listOf(entity)
     }
 
-    @Serializable @SerialName("media")
+    @Serializable
+    @SerialName("media")
     data class Media(
-        override val at: List<Int>, override val size: List<Int>, override val source: String,
-        val entity: String, val name: String? = null,
+        override val at: List<Int>,
+        override val size: List<Int>,
+        override val source: String,
+        val entity: String,
+        val name: String? = null,
     ) : WidgetConfig {
-        override val entities get() = listOf(entity)
+        override val entities
+            get() = listOf(entity)
     }
 
     /** A button that runs a scene, script or button entity. */
-    @Serializable @SerialName("action")
+    @Serializable
+    @SerialName("action")
     data class Action(
-        override val at: List<Int>, override val size: List<Int>, override val source: String,
-        val entity: String, val name: String? = null, val icon: String? = null,
+        override val at: List<Int>,
+        override val size: List<Int>,
+        override val source: String,
+        val entity: String,
+        val name: String? = null,
+        val icon: String? = null,
     ) : WidgetConfig {
-        override val entities get() = listOf(entity)
+        override val entities
+            get() = listOf(entity)
     }
 
     /** Half-hourly electricity prices, from the Octopus Energy integration's rate events. */
-    @Serializable @SerialName("energy_rates")
+    @Serializable
+    @SerialName("energy_rates")
     data class EnergyRates(
-        override val at: List<Int>, override val size: List<Int>, override val source: String,
-        val today: String, val tomorrow: String? = null, val title: String = "Electricity",
+        override val at: List<Int>,
+        override val size: List<Int>,
+        override val source: String,
+        val today: String,
+        val tomorrow: String? = null,
+        val title: String = "Electricity",
     ) : WidgetConfig {
-        override val entities get() = listOfNotNull(today, tomorrow)
+        override val entities
+            get() = listOfNotNull(today, tomorrow)
     }
 
-    @Serializable @SerialName("calendar")
+    @Serializable
+    @SerialName("calendar")
     data class Calendar(
-        override val at: List<Int>, override val size: List<Int>, override val source: String,
+        override val at: List<Int>,
+        override val size: List<Int>,
+        override val source: String,
         val view: CalendarView = CalendarView.TODAY,
-        /** Names of the calendars to start with; every calendar ticked in Google Calendar when empty. */
+        /**
+         * Names of the calendars to start with; every calendar ticked in Google Calendar when
+         * empty.
+         */
         val calendars: List<String> = emptyList(),
     ) : WidgetConfig
 
-    @Serializable @SerialName("stocks")
+    @Serializable
+    @SerialName("stocks")
     data class Stocks(
-        override val at: List<Int>, override val size: List<Int>, override val source: String,
-        val symbols: List<StockRef>, val title: String = "Markets",
+        override val at: List<Int>,
+        override val size: List<Int>,
+        override val source: String,
+        val symbols: List<StockRef>,
+        val title: String = "Markets",
     ) : WidgetConfig
 }
 
 /**
- * Names a calendar widget in the device's settings: by source, view, and its place among the widgets that share both. Moving or resizing the widget
- * keeps the name. Widgets are compared by identity, as those on different pages can be equal.
+ * Names a calendar widget in the device's settings: by source, view, and its place among the
+ * widgets that share both. Moving or resizing the widget keeps the name. Widgets are compared by
+ * identity, as those on different pages can be equal.
  */
 fun DashboardConfig.calendarKey(widget: WidgetConfig.Calendar): String {
-    val alike = pages.flatMap { it.widgets }.filterIsInstance<WidgetConfig.Calendar>().filter { it.source == widget.source && it.view == widget.view }
+    val alike =
+        pages
+            .flatMap { it.widgets }
+            .filterIsInstance<WidgetConfig.Calendar>()
+            .filter { it.source == widget.source && it.view == widget.view }
     return "${widget.source}/${widget.view.name.lowercase()}/${alike.indexOfFirst { it === widget }}"
 }
 
 class ConfigException(message: String) : Exception(message)
 
 object ConfigParser {
-    private val yaml = Yaml(
-        configuration = YamlConfiguration(polymorphismStyle = PolymorphismStyle.Property, strictMode = true),
-    )
+    private val yaml =
+        Yaml(
+            configuration =
+                YamlConfiguration(
+                    polymorphismStyle = PolymorphismStyle.Property,
+                    strictMode = true,
+                ),
+        )
 
-    /** Parses and checks a dashboard. Throws [ConfigException] with a message fit to show on screen. */
+    /**
+     * Parses and checks a dashboard. Throws [ConfigException] with a message fit to show on screen.
+     */
     fun parse(text: String): DashboardConfig {
-        val config = try {
-            yaml.decodeFromString(DashboardConfig.serializer(), text)
-        } catch (e: YamlException) {
-            throw ConfigException("Line ${e.line}: ${e.message}")
-        } catch (e: IllegalArgumentException) {
-            throw ConfigException(e.message ?: "The file could not be read")
-        }
+        val config =
+            try {
+                yaml.decodeFromString(DashboardConfig.serializer(), text)
+            } catch (e: YamlException) {
+                throw ConfigException("Line ${e.line}: ${e.message}")
+            } catch (e: IllegalArgumentException) {
+                throw ConfigException(e.message ?: "The file could not be read")
+            }
         check(config)
         return config
     }
@@ -227,35 +300,59 @@ object ConfigParser {
     private fun check(config: DashboardConfig) {
         if (config.pages.isEmpty()) fail("pages: at least one page is needed")
         if (config.idle.after < 0) fail("idle.after: must be 0 or more minutes")
-        for ((key, time) in listOf("night_from" to config.idle.nightFrom, "night_to" to config.idle.nightTo)) {
-            if (runCatching { java.time.LocalTime.parse(time) }.isFailure) fail("idle.$key: '$time' is not a time such as \"22:30\"")
+        for ((key, time) in
+            listOf("night_from" to config.idle.nightFrom, "night_to" to config.idle.nightTo)) {
+            if (runCatching { java.time.LocalTime.parse(time) }.isFailure)
+                fail("idle.$key: '$time' is not a time such as \"22:30\"")
         }
-        if (config.assistant.wakePhrases.isEmpty()) fail("assistant.wake_phrases: at least one phrase is needed")
-        for ((key, model) in listOf("model" to config.assistant.model, "search_model" to config.assistant.searchModel)) {
-            if (!model.matches(Regex("[\\w.-]+"))) fail("assistant.$key: '$model' is not a model's name, such as gemini-4-live")
+        if (config.assistant.wakePhrases.isEmpty())
+            fail("assistant.wake_phrases: at least one phrase is needed")
+        for ((key, model) in
+            listOf(
+                "model" to config.assistant.model,
+                "search_model" to config.assistant.searchModel,
+            )) {
+            if (!model.matches(Regex("[\\w.-]+")))
+                fail("assistant.$key: '$model' is not a model's name, such as gemini-4-live")
         }
         for (phrase in config.assistant.wakePhrases) {
-            if (WakePhrases.words(phrase).size !in 2..4) fail("assistant.wake_phrases: '$phrase' must have two to four words, as a single word is too easily heard by mistake")
+            if (WakePhrases.words(phrase).size !in 2..4)
+                fail(
+                    "assistant.wake_phrases: '$phrase' must have two to four words, as a single word is too easily heard by mistake",
+                )
         }
         for ((key, source) in config.sources) {
-            if (source is SourceConfig.HomeAssistant && !source.url.matches(Regex("https?://[^/\\s]+/?")))
-                fail("sources.$key.url: '${source.url}' is not an address such as http://192.168.1.10:8123")
+            if (
+                source is SourceConfig.HomeAssistant &&
+                    !source.url.matches(Regex("https?://[^/\\s]+/?"))
+            )
+                fail(
+                    "sources.$key.url: '${source.url}' is not an address such as http://192.168.1.10:8123",
+                )
         }
         for ((key, source) in config.sources) {
-            if (source is SourceConfig.OpenMeteo && (source.latitude !in -90.0..90.0 || source.longitude !in -180.0..180.0))
-                fail("sources.$key: latitude must be from -90 to 90, and longitude from -180 to 180")
+            if (
+                source is SourceConfig.OpenMeteo &&
+                    (source.latitude !in -90.0..90.0 || source.longitude !in -180.0..180.0)
+            )
+                fail(
+                    "sources.$key: latitude must be from -90 to 90, and longitude from -180 to 180",
+                )
         }
         for (page in config.pages) checkPage(page, config)
     }
 
     private fun checkPage(page: PageConfig, config: DashboardConfig) {
         val (columns, rows) = page.grid
-        if (columns !in 1..24 || rows !in 1..24) fail("${page.title}: grid must be between 1 and 24 each way")
+        if (columns !in 1..24 || rows !in 1..24)
+            fail("${page.title}: grid must be between 1 and 24 each way")
         val taken = HashMap<Pair<Int, Int>, Int>()
         page.widgets.forEachIndexed { i, widget ->
             val where = "${page.title}, widget ${i + 1}"
-            if (widget.at.size != 2 || widget.at.any { it < 0 }) fail("$where: at must be [column, row], from 0")
-            if (widget.size.size != 2 || widget.size.any { it < 1 }) fail("$where: size must be [columns, rows], from 1")
+            if (widget.at.size != 2 || widget.at.any { it < 0 })
+                fail("$where: at must be [column, row], from 0")
+            if (widget.size.size != 2 || widget.size.any { it < 1 })
+                fail("$where: size must be [columns, rows], from 1")
             val (x, y) = widget.at
             val (w, h) = widget.size
             if (x + w > columns || y + h > rows) fail("$where: goes past the $columns × $rows grid")
@@ -264,12 +361,13 @@ object ConfigParser {
             }
             val key = widget.source ?: return@forEachIndexed
             val source = config.sources[key] ?: fail("$where: there is no source called '$key'")
-            val ok = when (widget) {
-                is WidgetConfig.Calendar -> source is SourceConfig.GoogleCalendar
-                is WidgetConfig.Stocks -> source is SourceConfig.Stocks
-                is WidgetConfig.Weather -> source is SourceConfig.OpenMeteo
-                else -> source is SourceConfig.HomeAssistant
-            }
+            val ok =
+                when (widget) {
+                    is WidgetConfig.Calendar -> source is SourceConfig.GoogleCalendar
+                    is WidgetConfig.Stocks -> source is SourceConfig.Stocks
+                    is WidgetConfig.Weather -> source is SourceConfig.OpenMeteo
+                    else -> source is SourceConfig.HomeAssistant
+                }
             if (!ok) fail("$where: source '$key' is of the wrong type for this widget")
         }
     }

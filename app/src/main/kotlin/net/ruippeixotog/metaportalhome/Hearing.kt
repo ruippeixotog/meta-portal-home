@@ -11,6 +11,8 @@ import android.media.AudioRecord
 import android.media.MediaRecorder
 import com.sun.jna.Native
 import com.sun.jna.Pointer
+import java.io.File
+import java.util.zip.ZipInputStream
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -18,12 +20,9 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runInterruptible
@@ -33,37 +32,50 @@ import kotlinx.coroutines.withContext
 import net.ruippeixotog.metaportalhome.core.Assistant
 import net.ruippeixotog.metaportalhome.core.AssistantConfig
 import net.ruippeixotog.metaportalhome.core.GeminiLive
+import net.ruippeixotog.metaportalhome.core.SentenceStart
 import net.ruippeixotog.metaportalhome.core.Talk
 import net.ruippeixotog.metaportalhome.core.Tool
-import net.ruippeixotog.metaportalhome.core.SentenceStart
 import net.ruippeixotog.metaportalhome.core.WakePhrases
 import okhttp3.OkHttpClient
-import org.vosk.LogLevel
 import org.vosk.LibVosk
+import org.vosk.LogLevel
 import org.vosk.Model
 import org.vosk.Recognizer
-import java.io.File
-import java.util.zip.ZipInputStream
 
-/** A function of Vosk's library that its Android package leaves out. It gives the word's number, or -1. */
+/**
+ * A function of Vosk's library that its Android package leaves out. It gives the word's number, or
+ * -1.
+ */
 @Suppress("FunctionName")
 private object Vocabulary {
-    init { Native.register(Vocabulary::class.java, "vosk") }
+    init {
+        Native.register(Vocabulary::class.java, "vosk")
+    }
+
     @JvmStatic external fun vosk_model_find_word(model: Pointer, word: String): Int
 }
 
-enum class Ears { OFF, PREPARING, READY, FAILED }
+enum class Ears {
+    OFF,
+    PREPARING,
+    READY,
+    FAILED,
+}
 
 /**
- * Listens for the wake phrase while the dashboard is in front, and runs conversations with the assistant. The phrase is recognised on the device: sound leaves it
- * only during a conversation, starting with the sentence that holds the phrase.
+ * Listens for the wake phrase while the dashboard is in front, and runs conversations with the
+ * assistant. The phrase is recognised on the device: sound leaves it only during a conversation,
+ * starting with the sentence that holds the phrase.
  */
 class Hearing(private val context: Context, private val http: OkHttpClient) {
     /** Android gives the microphone only to the app in front. */
     val inFront = MutableStateFlow(false)
     val allowed = MutableStateFlow(granted())
     val ears = MutableStateFlow(Ears.OFF)
-    /** Words of the wake phrases that the speech model does not know, so their phrases can't be used. */
+    /**
+     * Words of the wake phrases that the speech model does not know, so their phrases can't be
+     * used.
+     */
     val unknown = MutableStateFlow<List<String>>(emptyList())
     /** How loud the room is during a conversation, from 0 to 1. */
     val level = MutableStateFlow(0f)
@@ -77,32 +89,65 @@ class Hearing(private val context: Context, private val http: OkHttpClient) {
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     val talk = current.flatMapLatest { it?.talk ?: flowOf<Talk?>(null) }
 
-    private fun granted() = context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+    private fun granted() =
+        context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) ==
+            PackageManager.PERMISSION_GRANTED
 
-    fun checkPermission() { allowed.value = granted() }
+    fun checkPermission() {
+        allowed.value = granted()
+    }
 
     /** Starts a conversation without the wake phrase. */
-    fun start() { asked.value = true }
-    fun stop() { conversation?.cancel() }
-    fun approve(yes: Boolean) { current.value?.approve(yes) }
-    suspend fun undo() { current.value?.undo() }
+    fun start() {
+        asked.value = true
+    }
 
-    /** Runs while the microphone may be used. Unless it should [wake] to a phrase, it opens only for conversations started by touch. */
-    suspend fun run(key: String, config: AssistantConfig, wake: Boolean, tools: suspend () -> List<Tool>) = microphone.withLock {
+    fun stop() {
+        conversation?.cancel()
+    }
+
+    fun approve(yes: Boolean) {
+        current.value?.approve(yes)
+    }
+
+    suspend fun undo() {
+        current.value?.undo()
+    }
+
+    /**
+     * Runs while the microphone may be used. Unless it should [wake] to a phrase, it opens only for
+     * conversations started by touch.
+     */
+    suspend fun run(
+        key: String,
+        config: AssistantConfig,
+        wake: Boolean,
+        tools: suspend () -> List<Tool>,
+    ) = microphone.withLock {
         withContext(Dispatchers.IO) {
             val speaker = Speaker()
             val phrases = config.wakePhrases
             val access = listOf(key, config.model, config.searchModel)
-            val gemini = gemini?.takeIf { it.first == access }?.second ?: GeminiLive(http, key, config.model, config.searchModel).also { gemini = access to it }
+            val gemini =
+                gemini?.takeIf { it.first == access }?.second
+                    ?: GeminiLive(http, key, config.model, config.searchModel).also {
+                        gemini = access to it
+                    }
             val assistant = Assistant(speaker, tools, phrases, open = gemini::open)
             current.value = assistant
             asked.value = false
             try {
                 val listening = if (wake) listening(phrases) else null
                 try {
-                    ears.value = if (wake && listening == null) Ears.FAILED else if (wake) Ears.READY else Ears.OFF
+                    ears.value =
+                        if (wake && listening == null) Ears.FAILED
+                        else if (wake) Ears.READY else Ears.OFF
                     if (listening != null) listen(assistant, speaker, listening)
-                    else while (true) { asked.first { it }; listen(assistant, speaker, null) }
+                    else
+                        while (true) {
+                            asked.first { it }
+                            listen(assistant, speaker, null)
+                        }
                 } finally {
                     listening?.recogniser?.close()
                 }
@@ -118,72 +163,123 @@ class Hearing(private val context: Context, private val http: OkHttpClient) {
         private var given = 0L
 
         /** Whether a sentence ended. */
-        fun hear(pcm: ByteArray, size: Int = pcm.size): Boolean { given += size; return recogniser.acceptWaveForm(pcm, size) }
-
-        /** How many bytes of sound came after the wake phrase that opens [result], or null when none does. */
-        fun after(result: String): Int? = phrases.end(result)?.let { (given - (it * RATE).toLong() * 2).toInt().coerceAtLeast(0) }
-    }
-
-    /** Keeps the microphone open. Without anything to be [listening] for, returns after one conversation. */
-    private suspend fun listen(assistant: Assistant, speaker: Speaker, listening: Listening?) = coroutineScope {
-        val size = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT).coerceAtLeast(FRAME * 10)
-        val record = AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, size)
-        try {
-            if (record.state != AudioRecord.STATE_INITIALIZED) { ears.value = Ears.FAILED; asked.value = false; return@coroutineScope }
-            record.startRecording()
-            // The present sentence, which is sent along when it opens with the wake phrase.
-            val sentence = ArrayDeque<ByteArray>()
-            var sound: Channel<ByteArray>? = null
-            var start = SentenceStart()
-            while (currentCoroutineContext().isActive) {
-                val pcm = ByteArray(FRAME)
-                val n = runInterruptible { record.read(pcm, 0, FRAME) }
-                if (n <= 0) { ears.value = Ears.FAILED; break }
-                val open = sound
-                if (open != null) {
-                    level.value = (Assistant.loudness(pcm) / 3_000).toFloat().coerceIn(0f, 1f)
-                    if (conversation?.isActive == true) { open.trySend(pcm); continue }
-                    sound = null
-                    sentence.clear()
-                    level.value = 0f
-                    if (listening == null) break
-                    listening.recogniser.reset()
-                    start = SentenceStart()
-                }
-                // The sound since the wake phrase, in bytes, once it is heard.
-                var after: Int? = null
-                if (listening != null && start.hear(Assistant.loudness(pcm))) {
-                    // The recogniser misses a phrase that follows other sounds, so each sentence gets a fresh start.
-                    after = listening.after(listening.recogniser.finalResult)?.plus(n)
-                    if (after == null) {
-                        listening.recogniser.reset()
-                        while (sentence.size > SentenceStart.FRAMES) sentence.removeFirst()
-                        sentence.forEach { listening.hear(it) }
-                    }
-                }
-                sentence.addLast(pcm)
-                if (sentence.size > SENTENCE) sentence.removeFirst()
-                val ended = after == null && listening?.hear(pcm, n) == true
-                if (ended) after = listening.after(listening.recogniser.result)
-                if (after != null || asked.value) {
-                    asked.value = false
-                    sound = Channel<ByteArray>(Channel.UNLIMITED).also { channel ->
-                        after?.let { bytes -> WakePhrases.last(sentence, bytes).forEach { channel.trySend(it) } }
-                        conversation = converse(assistant, speaker, channel)
-                    }
-                } else if (ended) while (sentence.size > BEFORE) sentence.removeFirst()
-            }
-        } finally {
-            conversation?.cancel()
-            record.release()
-            level.value = 0f
+        fun hear(pcm: ByteArray, size: Int = pcm.size): Boolean {
+            given += size
+            return recogniser.acceptWaveForm(pcm, size)
         }
+
+        /**
+         * How many bytes of sound came after the wake phrase that opens [result], or null when none
+         * does.
+         */
+        fun after(result: String): Int? =
+            phrases.end(result)?.let { (given - (it * RATE).toLong() * 2).toInt().coerceAtLeast(0) }
     }
 
-    private fun CoroutineScope.converse(assistant: Assistant, speaker: Speaker, sound: Channel<ByteArray>) = launch {
+    /**
+     * Keeps the microphone open. Without anything to be [listening] for, returns after one
+     * conversation.
+     */
+    private suspend fun listen(assistant: Assistant, speaker: Speaker, listening: Listening?) =
+        coroutineScope {
+            val size =
+                AudioRecord.getMinBufferSize(
+                        RATE,
+                        AudioFormat.CHANNEL_IN_MONO,
+                        AudioFormat.ENCODING_PCM_16BIT,
+                    )
+                    .coerceAtLeast(FRAME * 10)
+            val record =
+                AudioRecord(
+                    MediaRecorder.AudioSource.VOICE_RECOGNITION,
+                    RATE,
+                    AudioFormat.CHANNEL_IN_MONO,
+                    AudioFormat.ENCODING_PCM_16BIT,
+                    size,
+                )
+            try {
+                if (record.state != AudioRecord.STATE_INITIALIZED) {
+                    ears.value = Ears.FAILED
+                    asked.value = false
+                    return@coroutineScope
+                }
+                record.startRecording()
+                // The present sentence, which is sent along when it opens with the wake phrase.
+                val sentence = ArrayDeque<ByteArray>()
+                var sound: Channel<ByteArray>? = null
+                var start = SentenceStart()
+                while (currentCoroutineContext().isActive) {
+                    val pcm = ByteArray(FRAME)
+                    val n = runInterruptible { record.read(pcm, 0, FRAME) }
+                    if (n <= 0) {
+                        ears.value = Ears.FAILED
+                        break
+                    }
+                    val open = sound
+                    if (open != null) {
+                        level.value = (Assistant.loudness(pcm) / 3_000).toFloat().coerceIn(0f, 1f)
+                        if (conversation?.isActive == true) {
+                            open.trySend(pcm)
+                            continue
+                        }
+                        sound = null
+                        sentence.clear()
+                        level.value = 0f
+                        if (listening == null) break
+                        listening.recogniser.reset()
+                        start = SentenceStart()
+                    }
+                    // The sound since the wake phrase, in bytes, once it is heard.
+                    var after: Int? = null
+                    if (listening != null && start.hear(Assistant.loudness(pcm))) {
+                        // The recogniser misses a phrase that follows other sounds, so each
+                        // sentence gets a fresh start.
+                        after = listening.after(listening.recogniser.finalResult)?.plus(n)
+                        if (after == null) {
+                            listening.recogniser.reset()
+                            while (sentence.size > SentenceStart.FRAMES) sentence.removeFirst()
+                            sentence.forEach { listening.hear(it) }
+                        }
+                    }
+                    sentence.addLast(pcm)
+                    if (sentence.size > SENTENCE) sentence.removeFirst()
+                    val ended = after == null && listening?.hear(pcm, n) == true
+                    if (ended) after = listening.after(listening.recogniser.result)
+                    if (after != null || asked.value) {
+                        asked.value = false
+                        sound =
+                            Channel<ByteArray>(Channel.UNLIMITED).also { channel ->
+                                after?.let { bytes ->
+                                    WakePhrases.last(sentence, bytes).forEach {
+                                        channel.trySend(it)
+                                    }
+                                }
+                                conversation = converse(assistant, speaker, channel)
+                            }
+                    } else if (ended) while (sentence.size > BEFORE) sentence.removeFirst()
+                }
+            } finally {
+                conversation?.cancel()
+                record.release()
+                level.value = 0f
+            }
+        }
+
+    private fun CoroutineScope.converse(
+        assistant: Assistant,
+        speaker: Speaker,
+        sound: Channel<ByteArray>,
+    ) = launch {
         val audio = context.getSystemService(AudioManager::class.java)
-        val focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
-            .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANT).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()).build()
+        val focus =
+            AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
+                .setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_ASSISTANT)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                        .build(),
+                )
+                .build()
         audio.requestAudioFocus(focus)
         try {
             speaker.chime()
@@ -193,33 +289,58 @@ class Hearing(private val context: Context, private val http: OkHttpClient) {
         }
     }
 
-    /** Null when the speech model can't be used, or knows none of the phrases. The model is unpacked once, and kept in memory once loaded. */
-    private fun listening(asked: List<String>): Listening? = try {
-        val loaded = model ?: run {
-            ears.value = Ears.PREPARING
-            LibVosk.setLogLevel(LogLevel.WARNINGS)
-            Model(unpacked().path).also { model = it }
+    /**
+     * Null when the speech model can't be used, or knows none of the phrases. The model is unpacked
+     * once, and kept in memory once loaded.
+     */
+    private fun listening(asked: List<String>): Listening? =
+        try {
+            val loaded =
+                model
+                    ?: run {
+                        ears.value = Ears.PREPARING
+                        LibVosk.setLogLevel(LogLevel.WARNINGS)
+                        Model(unpacked().path).also { model = it }
+                    }
+            val phrases = WakePhrases(asked)
+            val known = { word: String ->
+                Vocabulary.vosk_model_find_word(loaded.pointer, word) >= 0
+            }
+            unknown.value = phrases.unknown(known)
+            phrases
+                .usable(known)
+                .takeUnless { it.isEmpty }
+                ?.let { usable ->
+                    Listening(
+                        usable,
+                        Recognizer(loaded, RATE.toFloat(), usable.grammar).apply { setWords(true) },
+                    )
+                }
+        } catch (_: Exception) {
+            null
+        } catch (_: UnsatisfiedLinkError) {
+            null
         }
-        val phrases = WakePhrases(asked)
-        val known = { word: String -> Vocabulary.vosk_model_find_word(loaded.pointer, word) >= 0 }
-        unknown.value = phrases.unknown(known)
-        phrases.usable(known).takeUnless { it.isEmpty }?.let { usable -> Listening(usable, Recognizer(loaded, RATE.toFloat(), usable.grammar).apply { setWords(true) }) }
-    } catch (_: Exception) {
-        null
-    } catch (_: UnsatisfiedLinkError) {
-        null
-    }
 
     private fun unpacked(): File {
         val folder = File(context.noBackupFilesDir, MODEL)
         if (folder.exists()) return folder
-        val partial = File(context.noBackupFilesDir, "$MODEL.partial").apply { deleteRecursively(); mkdirs() }
-        ZipInputStream(context.assets.open("$MODEL.zip").buffered()).use { zip ->
-            generateSequence { zip.nextEntry }.forEach { entry ->
-                val file = File(partial, entry.name.substringAfter('/'))
-                require(file.canonicalPath.startsWith(partial.canonicalPath))
-                if (entry.isDirectory) file.mkdirs() else { file.parentFile?.mkdirs(); file.outputStream().use { zip.copyTo(it) } }
+        val partial =
+            File(context.noBackupFilesDir, "$MODEL.partial").apply {
+                deleteRecursively()
+                mkdirs()
             }
+        ZipInputStream(context.assets.open("$MODEL.zip").buffered()).use { zip ->
+            generateSequence { zip.nextEntry }
+                .forEach { entry ->
+                    val file = File(partial, entry.name.substringAfter('/'))
+                    require(file.canonicalPath.startsWith(partial.canonicalPath))
+                    if (entry.isDirectory) file.mkdirs()
+                    else {
+                        file.parentFile?.mkdirs()
+                        file.outputStream().use { zip.copyTo(it) }
+                    }
+                }
         }
         check(partial.renameTo(folder))
         return folder
@@ -232,7 +353,10 @@ class Hearing(private val context: Context, private val http: OkHttpClient) {
         const val FRAME = RATE / 10 * 2
         /** The most frames of a sentence kept while waiting for its end. */
         const val SENTENCE = 80
-        /** Frames kept from before a sentence, since its first sound comes before the recogniser notices it. */
+        /**
+         * Frames kept from before a sentence, since its first sound comes before the recogniser
+         * notices it.
+         */
         const val BEFORE = 5
     }
 }

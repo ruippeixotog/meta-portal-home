@@ -38,32 +38,50 @@ internal fun SignInPageDetail(page: LoginPage) {
     Column(Modifier.width(520.dp)) {
         Heading("Sign in", page.name)
         Box(Modifier.fillMaxWidth().height(300.dp), Alignment.Center) {
-            AndroidView({ context ->
-                WebView(context).apply {
-                    setBackgroundColor(0)
-                    settings.javaScriptEnabled = true
-                    settings.domStorageEnabled = true
-                    @Suppress("DEPRECATION")
-                    if (android.os.Build.VERSION.SDK_INT >= 29) settings.forceDark = if (p.dark) WebSettings.FORCE_DARK_ON else WebSettings.FORCE_DARK_OFF
-                    webViewClient = Client(page.url, style(p, zoom), { ready = true }, { failed = true })
-                    loadUrl(page.url)
-                }
-            }, Modifier.fillMaxSize().alpha(shown), onRelease = { it.destroy() })
+            AndroidView(
+                { context ->
+                    WebView(context).apply {
+                        setBackgroundColor(0)
+                        settings.javaScriptEnabled = true
+                        settings.domStorageEnabled = true
+                        @Suppress("DEPRECATION")
+                        if (android.os.Build.VERSION.SDK_INT >= 29)
+                            settings.forceDark =
+                                if (p.dark) WebSettings.FORCE_DARK_ON
+                                else WebSettings.FORCE_DARK_OFF
+                        webViewClient =
+                            Client(page.url, style(p, zoom), { ready = true }, { failed = true })
+                        loadUrl(page.url)
+                    }
+                },
+                Modifier.fillMaxSize().alpha(shown),
+                onRelease = { it.destroy() },
+            )
             if (failed) Words("${page.name} can’t be reached", Type.body, soft)
             else if (!ready) Words("Loading", Type.body, soft)
         }
     }
 }
 
-private class Client(url: String, private val css: String, val ready: () -> Unit, val failed: () -> Unit) : WebViewClient() {
+private class Client(
+    url: String,
+    private val css: String,
+    val ready: () -> Unit,
+    val failed: () -> Unit,
+) : WebViewClient() {
     private val home = Uri.parse(url).authority
 
     /** Keeps the view on Home Assistant and on the app's own return address. */
     override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) =
         request.url.authority != home && request.url.host != "127.0.0.1"
 
-    override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
-        if (request.url.path == FONT) WebResourceResponse("font/ttf", null, view.resources.openRawResource(R.font.figtree)) else null
+    override fun shouldInterceptRequest(
+        view: WebView,
+        request: WebResourceRequest,
+    ): WebResourceResponse? =
+        if (request.url.path == FONT)
+            WebResourceResponse("font/ttf", null, view.resources.openRawResource(R.font.figtree))
+        else null
 
     override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) = restyle(view)
 
@@ -73,20 +91,29 @@ private class Client(url: String, private val css: String, val ready: () -> Unit
         view.postDelayed(ready, 350)
     }
 
-    override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
+    override fun onReceivedError(
+        view: WebView,
+        request: WebResourceRequest,
+        error: WebResourceError,
+    ) {
         if (request.isForMainFrame && request.url.authority == home) failed()
     }
 
-    private fun restyle(view: WebView) = view.evaluateJavascript("""(() => {
+    private fun restyle(view: WebView) =
+        view.evaluateJavascript(
+            """(() => {
         if (!document.documentElement || document.getElementById('dashboard')) return;
         const s = document.createElement('style'); s.id = 'dashboard'; s.textContent = `$css`;
         document.documentElement.appendChild(s);
-    })()""", null)
+    })()""",
+            null,
+        )
 }
 
 private fun Color.css() = "#%06x".format(toArgb() and 0xFFFFFF)
 
-private fun style(p: Palette, zoom: Float) = """
+private fun style(p: Palette, zoom: Float) =
+    """
 @font-face { font-family: Figtree; src: url($FONT); font-weight: 300 900 }
 html {
   color-scheme: ${if (p.dark) "dark" else "light"}; zoom: $zoom; background: transparent !important; color: ${p.ink.css()} !important;

@@ -9,6 +9,22 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import java.time.Duration
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Currency
+import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.ln
+import kotlin.math.pow
+import kotlin.math.roundToInt
+import kotlinx.serialization.json.JsonPrimitive
+import net.ruippeixotog.metaportalhome.Engine
+import net.ruippeixotog.metaportalhome.HomeApp
+import net.ruippeixotog.metaportalhome.LoginPage
+import net.ruippeixotog.metaportalhome.Settings
 import net.ruippeixotog.metaportalhome.core.CalendarEvent
 import net.ruippeixotog.metaportalhome.core.DeviceCode
 import net.ruippeixotog.metaportalhome.core.Entity
@@ -22,39 +38,37 @@ import net.ruippeixotog.metaportalhome.core.num
 import net.ruippeixotog.metaportalhome.core.str
 import net.ruippeixotog.metaportalhome.core.strings
 import net.ruippeixotog.metaportalhome.core.text
-import net.ruippeixotog.metaportalhome.Engine
-import net.ruippeixotog.metaportalhome.HomeApp
-import net.ruippeixotog.metaportalhome.LoginPage
-import net.ruippeixotog.metaportalhome.Settings
-import kotlinx.serialization.json.JsonPrimitive
-import java.time.Duration
-import java.time.Instant
-import java.time.LocalDate
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.util.Currency
-import java.util.Locale
-import kotlin.math.abs
-import kotlin.math.ln
-import kotlin.math.pow
-import kotlin.math.roundToInt
 
 /** What is open over the dashboard. */
 sealed interface Detail {
     data class Light(val source: String, val entity: String, val name: String) : Detail
+
     data class Reading(val source: String, val entity: String, val name: String) : Detail
+
     data class Switch(val source: String, val widget: WidgetConfig.Switch) : Detail
+
     data class Climate(val source: String, val entity: String, val name: String) : Detail
+
     data class Media(val source: String, val entity: String, val name: String) : Detail
+
     data class Weather(val source: String, val name: String) : Detail
+
     data class Rates(val widget: WidgetConfig.EnergyRates) : Detail
+
     data class Event(val event: CalendarEvent) : Detail
+
     data class Stock(val source: String, val ref: StockRef) : Detail
+
     data class SignInCode(val code: DeviceCode) : Detail
+
     data class Calendars(val key: String, val widget: WidgetConfig.Calendar) : Detail
+
     data class SignInForm(val name: String) : Detail
+
     data class SignInPage(val page: LoginPage) : Detail
+
     data object GeminiKey : Detail
+
     data object Settings : Detail
 }
 
@@ -74,14 +88,16 @@ fun calendarEvents(widget: WidgetConfig.Calendar): List<CalendarEvent>? {
     val events by source.events.collectAsState()
     val calendars by source.calendars.collectAsState()
     val picks by LocalSettings.current.calendars.collectAsState()
-    return remember(engine, widget, events, calendars, picks) { events?.let { engine.calendarChoice(widget, picks).filter(it, calendars) } }
+    return remember(engine, widget, events, calendars, picks) {
+        events?.let { engine.calendarChoice(widget, picks).filter(it, calendars) }
+    }
 }
 
 @Composable
-fun weather(source: String): WeatherReport? = LocalEngine.current.weather.getValue(source).report.collectAsState().value
+fun weather(source: String): WeatherReport? =
+    LocalEngine.current.weather.getValue(source).report.collectAsState().value
 
-@Composable
-fun home(source: String): HomeSource = LocalEngine.current.homes.getValue(source)
+@Composable fun home(source: String): HomeSource = LocalEngine.current.homes.getValue(source)
 
 @Composable
 fun entity(source: String, id: String?): Entity? {
@@ -89,39 +105,69 @@ fun entity(source: String, id: String?): Entity? {
     return states[id]
 }
 
-fun Engine.call(source: String, entity: String, service: String, vararg data: Pair<String, Any>) = act {
-    homes.getValue(source).call(entity.substringBefore('.'), service, entity, data.associate { (k, v) ->
-        k to when (v) {
-            is Number -> JsonPrimitive(v)
-            is List<*> -> kotlinx.serialization.json.JsonArray(v.map { JsonPrimitive(it as Number) })
-            else -> JsonPrimitive(v.toString())
-        }
-    })
-}
+fun Engine.call(source: String, entity: String, service: String, vararg data: Pair<String, Any>) =
+    act {
+        homes
+            .getValue(source)
+            .call(
+                entity.substringBefore('.'),
+                service,
+                entity,
+                data.associate { (k, v) ->
+                    k to
+                        when (v) {
+                            is Number -> JsonPrimitive(v)
+                            is List<*> ->
+                                kotlinx.serialization.json.JsonArray(
+                                    v.map { JsonPrimitive(it as Number) },
+                                )
+                            else -> JsonPrimitive(v.toString())
+                        }
+                },
+            )
+    }
 
-/** Sets a light's brightness from 0 to 1, where 0 is off. Can be called for every movement of a drag. */
-fun Engine.dim(source: String, entity: String, level: Float) = actLive("$source/$entity") {
-    val percent = (level * 100).roundToInt()
-    val home = homes.getValue(source)
-    if (percent < 2) home.call("light", "turn_off", entity) else home.call("light", "turn_on", entity, mapOf("brightness_pct" to JsonPrimitive(percent)))
-}
+/**
+ * Sets a light's brightness from 0 to 1, where 0 is off. Can be called for every movement of a
+ * drag.
+ */
+fun Engine.dim(source: String, entity: String, level: Float) =
+    actLive("$source/$entity") {
+        val percent = (level * 100).roundToInt()
+        val home = homes.getValue(source)
+        if (percent < 2) home.call("light", "turn_off", entity)
+        else
+            home.call("light", "turn_on", entity, mapOf("brightness_pct" to JsonPrimitive(percent)))
+    }
 
 /** Turns a light on or off, after any change of brightness still on its way. */
-fun Engine.light(source: String, entity: String, on: Boolean) = actLive("$source/$entity") {
-    homes.getValue(source).call("light", if (on) "turn_on" else "turn_off", entity)
-}
+fun Engine.light(source: String, entity: String, on: Boolean) =
+    actLive("$source/$entity") {
+        homes.getValue(source).call("light", if (on) "turn_on" else "turn_off", entity)
+    }
 
-val Entity.brightness: Float get() = if (state != "on") 0f else ((attributes.num("brightness") ?: 255.0) / 255).toFloat()
-val Entity.dimmable get() = attributes.strings("supported_color_modes").any { it != "onoff" }
-val Entity.warmth get() = "color_temp" in attributes.strings("supported_color_modes")
-val Entity.colourful get() = attributes.strings("supported_color_modes").any { it in setOf("hs", "xy", "rgb", "rgbw", "rgbww") }
+val Entity.brightness: Float
+    get() = if (state != "on") 0f else ((attributes.num("brightness") ?: 255.0) / 255).toFloat()
+val Entity.dimmable
+    get() = attributes.strings("supported_color_modes").any { it != "onoff" }
+val Entity.warmth
+    get() = "color_temp" in attributes.strings("supported_color_modes")
+val Entity.colourful
+    get() =
+        attributes.strings("supported_color_modes").any {
+            it in setOf("hs", "xy", "rgb", "rgbw", "rgbww")
+        }
 
 fun kelvin(k: Double): Color {
     val t = k / 100
     val r = if (t <= 66) 255.0 else 329.7 * (t - 60).pow(-0.1332)
     val g = if (t <= 66) 99.47 * ln(t) - 161.12 else 288.12 * (t - 60).pow(-0.0755)
     val b = if (t >= 66) 255.0 else if (t <= 19) 0.0 else 138.52 * ln(t - 10) - 305.04
-    return Color((r / 255).coerceIn(0.0, 1.0).toFloat(), (g / 255).coerceIn(0.0, 1.0).toFloat(), (b / 255).coerceIn(0.0, 1.0).toFloat())
+    return Color(
+        (r / 255).coerceIn(0.0, 1.0).toFloat(),
+        (g / 255).coerceIn(0.0, 1.0).toFloat(),
+        (b / 255).coerceIn(0.0, 1.0).toFloat(),
+    )
 }
 
 /** The colour the bulb gives, or [other] when it only dims. */
@@ -130,7 +176,8 @@ fun Entity.glow(other: Color): Color {
     val k = attributes.num("color_temp_kelvin")
     return when {
         attributes.str("color_mode") == "color_temp" && k != null -> kelvin(k)
-        hs.size == 2 && colourful -> Color.hsv(hs[0].coerceIn(0f, 360f), (hs[1] / 100).coerceIn(0f, 1f), 1f)
+        hs.size == 2 && colourful ->
+            Color.hsv(hs[0].coerceIn(0f, 360f), (hs[1] / 100).coerceIn(0f, 1f), 1f)
         else -> other
     }
 }
@@ -142,12 +189,20 @@ fun Entity.reading(): Pair<String, String> {
         val on = state == "on"
         if (!available) return "—" to ""
         return when (attributes.str("device_class")) {
-            "door", "window", "opening", "garage_door" -> if (on) "Open" else "Closed"
-            "motion", "occupancy", "presence" -> if (on) "Motion" else "Clear"
+            "door",
+            "window",
+            "opening",
+            "garage_door" -> if (on) "Open" else "Closed"
+            "motion",
+            "occupancy",
+            "presence" -> if (on) "Motion" else "Clear"
             "moisture" -> if (on) "Wet" else "Dry"
             "connectivity" -> if (on) "Online" else "Offline"
             "lock" -> if (on) "Unlocked" else "Locked"
-            "smoke", "gas", "problem", "safety" -> if (on) "Alert" else "OK"
+            "smoke",
+            "gas",
+            "problem",
+            "safety" -> if (on) "Alert" else "OK"
             else -> if (on) "On" else "Off"
         } to ""
     }
@@ -156,25 +211,34 @@ fun Entity.reading(): Pair<String, String> {
     return amount(n) to attributes.str("unit_of_measurement").orEmpty()
 }
 
-fun amount(n: Double): String = when {
-    abs(n) >= 1000 -> String.format(Locale.UK, "%,.0f", n)
-    abs(n) >= 100 || n == Math.rint(n) -> String.format(Locale.UK, "%.0f", n)
-    else -> String.format(Locale.UK, "%.1f", n)
-}
+fun amount(n: Double): String =
+    when {
+        abs(n) >= 1000 -> String.format(Locale.UK, "%,.0f", n)
+        abs(n) >= 100 || n == Math.rint(n) -> String.format(Locale.UK, "%.0f", n)
+        else -> String.format(Locale.UK, "%.1f", n)
+    }
 
 fun degrees(n: Double) = "${Math.round(n)}°"
 
 fun money(n: Double, currency: String): String {
-    val symbol = runCatching { Currency.getInstance(currency).getSymbol(Locale.UK) }.getOrDefault(currency).removePrefix("US")
+    val symbol = runCatching {
+        Currency.getInstance(currency).getSymbol(Locale.UK)
+    }
+        .getOrDefault(currency)
+        .removePrefix("US")
     return symbol + String.format(Locale.UK, "%,.2f", n)
 }
 
 fun percent(n: Double) = (if (n >= 0) "+" else "−") + String.format(Locale.UK, "%.2f%%", abs(n))
 
 private val clock = DateTimeFormatter.ofPattern("HH:mm")
+
 fun Instant.clock(): String = clock.format(atZone(ZoneId.systemDefault()))
+
 fun LocalDate.weekday(): String = DateTimeFormatter.ofPattern("EEE", Locale.UK).format(this)
-fun Instant.show(pattern: String): String = DateTimeFormatter.ofPattern(pattern, Locale.UK).format(atZone(ZoneId.systemDefault()))
+
+fun Instant.show(pattern: String): String =
+    DateTimeFormatter.ofPattern(pattern, Locale.UK).format(atZone(ZoneId.systemDefault()))
 
 fun since(from: Instant): String {
     val m = Duration.between(from, Instant.now()).toMinutes()
@@ -186,21 +250,22 @@ fun since(from: Instant): String {
     }
 }
 
-fun icon(name: String?, otherwise: ImageVector): ImageVector = when (name) {
-    "desk" -> Icons.Rounded.Desk
-    "computer" -> Icons.Rounded.Computer
-    "heater" -> Icons.Rounded.LocalFireDepartment
-    "water" -> Icons.Rounded.WaterDrop
-    "movie" -> Icons.Rounded.Movie
-    "night" -> Icons.Rounded.Bedtime
-    "morning" -> Icons.Rounded.WbSunny
-    "fan" -> Icons.Rounded.Air
-    "coffee" -> Icons.Rounded.Coffee
-    "tree" -> Icons.Rounded.Park
-    "tv" -> Icons.Rounded.Tv
-    "plug" -> Icons.Rounded.Power
-    "vacuum" -> Icons.Rounded.CleaningServices
-    "home" -> Icons.Rounded.Home
-    "away" -> Icons.Rounded.DirectionsWalk
-    else -> otherwise
-}
+fun icon(name: String?, otherwise: ImageVector): ImageVector =
+    when (name) {
+        "desk" -> Icons.Rounded.Desk
+        "computer" -> Icons.Rounded.Computer
+        "heater" -> Icons.Rounded.LocalFireDepartment
+        "water" -> Icons.Rounded.WaterDrop
+        "movie" -> Icons.Rounded.Movie
+        "night" -> Icons.Rounded.Bedtime
+        "morning" -> Icons.Rounded.WbSunny
+        "fan" -> Icons.Rounded.Air
+        "coffee" -> Icons.Rounded.Coffee
+        "tree" -> Icons.Rounded.Park
+        "tv" -> Icons.Rounded.Tv
+        "plug" -> Icons.Rounded.Power
+        "vacuum" -> Icons.Rounded.CleaningServices
+        "home" -> Icons.Rounded.Home
+        "away" -> Icons.Rounded.DirectionsWalk
+        else -> otherwise
+    }
