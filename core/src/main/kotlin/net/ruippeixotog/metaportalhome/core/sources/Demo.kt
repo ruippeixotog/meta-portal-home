@@ -1,4 +1,4 @@
-package net.ruippeixotog.metaportalhome.core
+package net.ruippeixotog.metaportalhome.core.sources
 
 import java.time.Instant
 import java.time.LocalDate
@@ -19,6 +19,10 @@ import kotlinx.serialization.json.addJsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
+import net.ruippeixotog.metaportalhome.core.DashboardConfig
+import net.ruippeixotog.metaportalhome.core.Point
+import net.ruippeixotog.metaportalhome.core.WidgetConfig
+import net.ruippeixotog.metaportalhome.core.text
 
 /** Sample data for every widget in a dashboard, which answers to its controls. */
 class DemoHome(config: DashboardConfig, private val zone: ZoneId = ZoneId.systemDefault()) :
@@ -26,8 +30,7 @@ class DemoHome(config: DashboardConfig, private val zone: ZoneId = ZoneId.system
     override val status = MutableStateFlow(Status.ONLINE)
     override val states =
         MutableStateFlow(
-            config.pages
-                .flatMap { it.widgets }
+            config.widgets
                 .flatMap { w -> w.entities.mapIndexed { i, id -> sample(w, id, i) } }
                 .associateBy { it.id },
         )
@@ -259,6 +262,7 @@ class DemoCalendar(zone: ZoneId = ZoneId.systemDefault()) : CalendarSource {
         MutableStateFlow<List<CalendarEvent>?>(
             run {
                 val today = LocalDate.now(zone)
+                fun midnight(day: Long) = today.plusDays(day).atStartOfDay(zone).toInstant()
                 fun event(
                     day: Long,
                     from: String,
@@ -272,16 +276,8 @@ class DemoCalendar(zone: ZoneId = ZoneId.systemDefault()) : CalendarSource {
                     CalendarEvent(
                         "$day$title",
                         title,
-                        today
-                            .plusDays(day)
-                            .atTime(java.time.LocalTime.parse(from))
-                            .atZone(zone)
-                            .toInstant(),
-                        today
-                            .plusDays(day)
-                            .atTime(java.time.LocalTime.parse(to))
-                            .atZone(zone)
-                            .toInstant(),
+                        today.plusDays(day).atTime(LocalTime.parse(from)).atZone(zone).toInstant(),
+                        today.plusDays(day).atTime(LocalTime.parse(to)).atZone(zone).toInstant(),
                         false,
                         calendar,
                         calendar,
@@ -297,8 +293,8 @@ class DemoCalendar(zone: ZoneId = ZoneId.systemDefault()) : CalendarSource {
                     CalendarEvent(
                         "trip",
                         "Sample holiday",
-                        today.plusDays(2).atStartOfDay(zone).toInstant(),
-                        today.plusDays(5).atStartOfDay(zone).toInstant(),
+                        midnight(2),
+                        midnight(5),
                         true,
                         "Family",
                         "Family",
@@ -307,8 +303,8 @@ class DemoCalendar(zone: ZoneId = ZoneId.systemDefault()) : CalendarSource {
                     CalendarEvent(
                         "day",
                         "Sample birthday",
-                        today.atStartOfDay(zone).toInstant(),
-                        today.plusDays(1).atStartOfDay(zone).toInstant(),
+                        midnight(0),
+                        midnight(1),
                         true,
                         "Family",
                         "Family",

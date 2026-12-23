@@ -16,7 +16,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.unit.Dp
 import kotlin.math.cos
 import kotlin.math.sin
-import net.ruippeixotog.metaportalhome.core.Sky
+import net.ruippeixotog.metaportalhome.core.sources.Sky
 
 private val sun = Color(0xFFFFC24D)
 private val moon = Color(0xFFC9D4F2)

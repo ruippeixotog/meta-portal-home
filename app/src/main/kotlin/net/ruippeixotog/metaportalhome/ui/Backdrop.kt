@@ -1,6 +1,5 @@
 package net.ruippeixotog.metaportalhome.ui
 
-import android.graphics.Bitmap
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
@@ -17,21 +16,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import net.ruippeixotog.metaportalhome.core.Background
 import net.ruippeixotog.metaportalhome.core.Sun
-
-/**
- * What the Portal draws for a [Background]. [paint] makes the picture for a height of the sun, at a
- * width in pixels and 8:5; it is also used for the small preview in the settings. Without it, the
- * background is the palette's plain colour.
- */
-class Scene(val name: String, val paint: ((Sun, Int) -> Bitmap)?)
-
-val Background.scene: Scene
-    get() =
-        when (this) {
-            Background.MIRAMAR -> Scene("Miramar", ::miramar)
-            Background.LONDON -> Scene("London", ::london)
-            Background.PLAIN -> Scene("Plain", null)
-        }
+import net.ruippeixotog.metaportalhome.ui.backgrounds.scene
 
 /** The picture behind the widgets, redrawn as the sun moves. */
 @Composable

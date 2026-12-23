@@ -1,9 +1,13 @@
-package net.ruippeixotog.metaportalhome.core
+package net.ruippeixotog.metaportalhome.core.sources
 
 import java.io.IOException
 import java.time.Duration
 import java.time.Instant
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
@@ -11,9 +15,17 @@ import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
+import net.ruippeixotog.metaportalhome.core.Point
+import net.ruippeixotog.metaportalhome.core.arr
+import net.ruippeixotog.metaportalhome.core.get
+import net.ruippeixotog.metaportalhome.core.num
+import net.ruippeixotog.metaportalhome.core.obj
+import net.ruippeixotog.metaportalhome.core.parseObject
+import net.ruippeixotog.metaportalhome.core.query
+import net.ruippeixotog.metaportalhome.core.str
+import net.ruippeixotog.metaportalhome.core.withBreaks
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
-import okhttp3.Request
 
 enum class StockRange(val label: String, val range: String, val interval: String) {
     DAY("1D", "1d", "5m"),
@@ -55,6 +67,26 @@ interface StockSource {
     suspend fun quote(symbol: String, range: StockRange): Quote
 }
 
+/** The prices of [symbols] today, read again every minute, and any others on request. */
+class StockBoard(private val prices: StockSource, private val symbols: Set<String>) :
+    Source, StockSource by prices {
+    val quotes = MutableStateFlow<Map<String, Quote>>(emptyMap())
+
+    override suspend fun run() {
+        while (true) {
+            for (symbol in symbols) {
+                try {
+                    val quote = prices.quote(symbol, StockRange.DAY)
+                    quotes.update { it + (symbol to quote) }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {}
+            }
+            delay(60_000)
+        }
+    }
+}
+
 /** Yahoo Finance's chart data. It needs no account, and is not a documented API. */
 class YahooStocks(
     private val http: OkHttpClient,
@@ -68,28 +100,16 @@ class YahooStocks(
                     .newBuilder()
                     .addPathSegments("v8/finance/chart")
                     .addPathSegment(symbol)
-                    .addQueryParameter("range", range.range)
-                    .addQueryParameter("interval", range.interval)
+                    .query("range" to range.range, "interval" to range.interval)
                     .build()
-            http
-                .newCall(Request.Builder().url(url).header("User-Agent", "Mozilla/5.0").build())
-                .execute()
-                .use {
-                    if (!it.isSuccessful) throw IOException("Prices returned ${it.code}")
-                    parse(it.body!!.string(), range)
-                }
+            parse(http.get(url, "Prices", "User-Agent" to "Mozilla/5.0"), range)
         }
 
     companion object {
         fun parse(text: String, range: StockRange): Quote {
             val result =
-                json
-                    .parseToJsonElement(text)
-                    .jsonObject
-                    .obj("chart")
-                    ?.arr("result")
-                    ?.firstOrNull()
-                    ?.jsonObject ?: throw IOException("No prices")
+                parseObject(text).obj("chart")?.arr("result")?.firstOrNull()?.jsonObject
+                    ?: throw IOException("No prices")
             val meta = result.obj("meta") ?: throw IOException("No prices")
             // London prices many shares in pence.
             val pence = meta.str("currency") == "GBp"

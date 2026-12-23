@@ -1,4 +1,4 @@
-package net.ruippeixotog.metaportalhome.core
+package net.ruippeixotog.metaportalhome.core.assistant
 
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
@@ -6,6 +6,7 @@ import java.util.Locale
 import kotlin.math.sqrt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.channels.ReceiveChannel
@@ -17,6 +18,20 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.json.JsonObject
+import net.ruippeixotog.metaportalhome.core.assistant.tools.Card
+import net.ruippeixotog.metaportalhome.core.assistant.tools.Tool
+import net.ruippeixotog.metaportalhome.core.assistant.tools.ToolResult
+import net.ruippeixotog.metaportalhome.core.assistant.tools.failure
+import net.ruippeixotog.metaportalhome.core.assistant.tools.success
+
+internal val endTool =
+    Tool(
+        "end_conversation",
+        "Ends the conversation. Use it when the person says goodbye, thanks you, asks you to stop, or was not talking to you.",
+    ) { _, _ ->
+        success("done", ends = true)
+    }
 
 enum class Phase {
     LISTENING,
@@ -118,159 +133,180 @@ class Assistant(
             try {
                 withTimeoutOrNull(patience.connect) {
                     open(instructions(ZonedDateTime.now(), phrases), given)
-                } ?: return@coroutineScope "Gemini can’t be reached"
+                } ?: return@coroutineScope GeminiLive.UNREACHABLE
             } catch (e: LiveProblem) {
                 return@coroutineScope e.message
             }
-        val known = given + session.tools
-        val wake = WakePhrases(phrases)
-        val calls = HashMap<String, Job>()
-        val ears = Ears()
-        var over = false
         try {
-            launch {
-                for (pcm in microphone) {
-                    ears.hear(pcm)
-                    session.hear(pcm)
-                }
-            }
-
-            var since = now()
-            var answered = false
-            // Set between the end of one turn and the first words of the next.
-            var fresh = false
-            var dropped = false
-            var spoken = ""
-            var ending: Job? = null
-            fun phase(next: Phase) {
-                if (talk.value?.phase != next) {
-                    since = now()
-                    show { it.copy(phase = next) }
-                }
-            }
-            fun listen() {
-                fresh = true
-                ears.reset()
-                since = now()
-                show { it.copy(phase = Phase.LISTENING) }
-            }
-
-            while (!over) {
-                val event =
-                    withTimeoutOrNull(TICK) {
-                        session.events.receiveCatching().getOrNull() ?: LiveEvent.Closed(null)
-                    }
-                when (event) {
-                    null,
-                    LiveEvent.Ready -> Unit
-                    is LiveEvent.Heard -> {
-                        dropped = false
-                        spoken = if (fresh) event.text else spoken + event.text
-                        val heard = wake.without(spoken.trimStart())
-                        if (fresh) {
-                            fresh = false
-                            ending?.cancel()
-                            voice.stop()
-                            since = now()
-                            show { Talk(Phase.LISTENING, heard) }
-                        } else show { it.copy(heard = heard) }
-                    }
-                    is LiveEvent.Said ->
-                        if (!dropped) {
-                            fresh = false
-                            show { it.copy(said = (it.said + event.text).trimStart()) }
-                        }
-                    is LiveEvent.Sound ->
-                        if (!dropped) {
-                            fresh = false
-                            answered = true
-                            voice.play(event.pcm)
-                            phase(Phase.SPEAKING)
-                        }
-                    LiveEvent.Interrupted -> {
-                        dropped = true
-                        ending?.cancel()
-                        voice.stop()
-                        listen()
-                    }
-                    LiveEvent.TurnDone -> {
-                        val spoke = talk.value?.phase == Phase.SPEAKING
-                        dropped = false
-                        if (spoke) {
-                            fresh = true
-                            ending = launch {
-                                voice.finish()
-                                listen()
-                            }
-                        }
-                    }
-                    is LiveEvent.Call -> {
-                        phase(Phase.THINKING)
-                        since = now()
-                        calls[event.id] = launch {
-                            show {
-                                it.copy(doing = known.find { t -> t.name == event.name }?.doing)
-                            }
-                            val result =
-                                try {
-                                    run(known, event)
-                                } finally {
-                                    show { it.copy(doing = null) }
-                                }
-                            show {
-                                it.copy(
-                                    card = result.card ?: it.card,
-                                    undo = result.undo ?: it.undo,
-                                    undone = false,
-                                )
-                            }
-                            session.answer(event, result.answer)
-                            since = now()
-                            if (result.ends) over = true
-                        }
-                    }
-                    is LiveEvent.CallCancelled -> calls.remove(event.id)?.cancel()
-                    is LiveEvent.Closed ->
-                        return@coroutineScope if (event.problem == null && answered) null
-                        else event.problem ?: "Gemini ended the conversation. Try again"
-                }
-                val state = talk.value ?: break
-                when (state.phase) {
-                    Phase.LISTENING -> {
-                        val quiet = now() - maxOf(since, ears.lastVoice)
-                        if (!fresh && state.heard.isNotBlank() && quiet > patience.pause)
-                            phase(Phase.THINKING)
-                        else if (
-                            quiet > (if (answered) patience.followUp else patience.speech) ||
-                                now() - since > patience.sentence
-                        )
-                            over = true
-                    }
-                    Phase.THINKING ->
-                        if (state.question == null && now() - since > patience.answer)
-                            return@coroutineScope if (answered) null
-                            else "There was no answer. Try again"
-                    Phase.SPEAKING,
-                    Phase.FAILED -> Unit
-                }
-            }
-            null
+            Conversation(session, given + session.tools, this).run(microphone)
         } finally {
             session.close()
             coroutineContext.cancelChildren()
         }
     }
 
-    private suspend fun run(known: List<Tool>, call: LiveEvent.Call): ToolResult {
-        val tool = known.find { it.name == call.name } ?: return failure("There is no such tool")
-        return try {
-            tool.run(call.args, ::ask)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            failure("That didn't work")
+    private inner class Conversation(
+        private val session: LiveSession,
+        private val known: List<Tool>,
+        private val scope: CoroutineScope,
+    ) {
+        private val wake = WakePhrases(phrases)
+        private val ears = Ears()
+        private val calls = HashMap<String, Job>()
+
+        /** When the present phase began. */
+        private var since = now()
+        private var answered = false
+
+        /** Set between the end of one turn and the first words of the next. */
+        private var fresh = false
+
+        /** Set from an interruption until the interrupted turn is over. */
+        private var dropped = false
+        private var spoken = ""
+
+        /** Waits for the answer to be heard before listening again. */
+        private var ending: Job? = null
+        private var over = false
+
+        /** Returns what went wrong, or null after a normal end. */
+        suspend fun run(microphone: ReceiveChannel<ByteArray>): String? {
+            scope.launch {
+                for (pcm in microphone) {
+                    ears.hear(pcm)
+                    session.hear(pcm)
+                }
+            }
+            while (!over) {
+                val event =
+                    withTimeoutOrNull(TICK) {
+                        session.events.receiveCatching().getOrNull() ?: LiveEvent.Closed(null)
+                    }
+                if (event is LiveEvent.Closed) {
+                    return event.problem ?: GeminiLive.ENDED.takeUnless { answered }
+                }
+                if (event != null) handle(event)
+
+                val state = talk.value ?: return null
+                val waited = now() - since
+                if (state.phase == Phase.LISTENING) {
+                    val quiet = now() - maxOf(since, ears.lastVoice)
+                    val patient = if (answered) patience.followUp else patience.speech
+                    if (!fresh && state.heard.isNotBlank() && quiet > patience.pause)
+                        phase(Phase.THINKING)
+                    else if (quiet > patient || waited > patience.sentence) return null
+                } else if (state.phase == Phase.THINKING) {
+                    if (state.question == null && waited > patience.answer)
+                        return "There was no answer. Try again".takeUnless { answered }
+                }
+            }
+            return null
+        }
+
+        private fun handle(event: LiveEvent) {
+            when (event) {
+                is LiveEvent.Heard -> heard(event.text)
+                is LiveEvent.Said ->
+                    if (!dropped) {
+                        fresh = false
+                        show { it.copy(said = (it.said + event.text).trimStart()) }
+                    }
+                is LiveEvent.Sound ->
+                    if (!dropped) {
+                        fresh = false
+                        answered = true
+                        voice.play(event.pcm)
+                        phase(Phase.SPEAKING)
+                    }
+                LiveEvent.Interrupted -> {
+                    dropped = true
+                    hush()
+                    listen()
+                }
+                LiveEvent.TurnDone -> {
+                    dropped = false
+                    if (talk.value?.phase == Phase.SPEAKING) {
+                        fresh = true
+                        ending = scope.launch {
+                            voice.finish()
+                            listen()
+                        }
+                    }
+                }
+                is LiveEvent.Call -> call(event)
+                is LiveEvent.CallCancelled -> calls.remove(event.id)?.cancel()
+                LiveEvent.Ready,
+                is LiveEvent.Closed -> Unit
+            }
+        }
+
+        private fun heard(text: String) {
+            dropped = false
+            spoken = if (fresh) text else spoken + text
+            val heard = wake.without(spoken.trimStart())
+            if (fresh) {
+                fresh = false
+                hush()
+                since = now()
+                show { Talk(Phase.LISTENING, heard) }
+            } else show { it.copy(heard = heard) }
+        }
+
+        private fun call(call: LiveEvent.Call) {
+            phase(Phase.THINKING)
+            since = now()
+            calls[call.id] = scope.launch {
+                val tool = known.find { it.name == call.name }
+                show { it.copy(doing = tool?.doing) }
+                val result =
+                    try {
+                        perform(tool, call.args)
+                    } finally {
+                        show { it.copy(doing = null) }
+                    }
+                show {
+                    it.copy(
+                        card = result.card ?: it.card,
+                        undo = result.undo ?: it.undo,
+                        undone = false,
+                    )
+                }
+                session.answer(call, result.answer)
+                since = now()
+                if (result.ends) over = true
+            }
+        }
+
+        private fun phase(next: Phase) {
+            if (talk.value?.phase == next) return
+            since = now()
+            show { it.copy(phase = next) }
+        }
+
+        private fun listen() {
+            fresh = true
+            ears.reset()
+            since = now()
+            show { it.copy(phase = Phase.LISTENING) }
+        }
+
+        /** Stops the answer that is being spoken. */
+        private fun hush() {
+            ending?.cancel()
+            voice.stop()
         }
     }
+
+    private suspend fun perform(tool: Tool?, args: JsonObject): ToolResult =
+        if (tool == null) failure("There is no such tool")
+        else
+            try {
+                tool.run(args, ::ask)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                failure("That didn't work")
+            }
 
     private suspend fun ask(question: String): Boolean = asking.withLock {
         val answer = CompletableDeferred<Boolean>().also { approval = it }
@@ -311,6 +347,7 @@ class Assistant(
     }
 
     companion object {
+
         private const val TICK = 200L
         private const val QUIET = 150.0
 

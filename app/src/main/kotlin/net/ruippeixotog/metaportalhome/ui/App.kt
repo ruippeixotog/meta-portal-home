@@ -8,8 +8,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -21,18 +19,14 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MicOff
 import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material3.Icon
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -51,6 +45,7 @@ import net.ruippeixotog.metaportalhome.core.PageConfig
 import net.ruippeixotog.metaportalhome.core.Sun
 import net.ruippeixotog.metaportalhome.core.ThemeMode
 import net.ruippeixotog.metaportalhome.core.WidgetConfig
+import net.ruippeixotog.metaportalhome.core.sources.CalendarSource
 
 private val gap = 14.dp
 
@@ -99,9 +94,9 @@ fun App(
     val night =
         between(time, LocalTime.parse(config.idle.nightFrom), LocalTime.parse(config.idle.nightTo))
     var detail by remember(engine) { mutableStateOf<Detail?>(null) }
-    val code by engine.loginCode.collectAsState()
-    val page by engine.loginPage.collectAsState()
-    val form by engine.loginForm.collectAsState()
+    val code by engine.login.code.collectAsState()
+    val page by engine.login.page.collectAsState()
+    val form by engine.login.form.collectAsState()
     val login =
         form?.let { Detail.SignInForm(it.name) }
             ?: code?.let { Detail.SignInCode(it) }
@@ -132,13 +127,13 @@ fun App(
     val ears by hearing.ears.collectAsState()
     LaunchedEffect(engine, key, wake, allowed, inFront) {
         if (key != null && allowed && inFront)
-            hearing.run(key, config.assistant, wake, engine::assistantTools)
+            hearing.run(key, config.assistant, wake, engine.assistantTools::all)
     }
     // Devices exposed or renamed in Home Assistant are picked up without a restart.
     LaunchedEffect(engine, key) {
         if (key != null)
             while (true) {
-                engine.refreshAssistant()
+                engine.assistantTools.refresh()
                 delay(10 * 60_000L)
             }
     }
@@ -153,7 +148,7 @@ fun App(
         LocalAssistant provides
             remember(hearing, geminiKey) { AssistantControls(hearing, geminiKey, askPermission) },
         LocalOpen provides { detail = it },
-        LocalSignIn provides { key -> engine.signIn(key, browse) },
+        LocalSignIn provides { key -> engine.login.start(key, browse) },
         LocalDensity provides Density(density.density * scale, density.fontScale),
     ) {
         val p = LocalPalette.current
@@ -221,7 +216,7 @@ fun App(
                         )
                     val isHome by home.active.collectAsState()
                     Row(Modifier.align(Alignment.CenterEnd), Arrangement.spacedBy(8.dp)) {
-                        CornerButton(
+                        IconButton(
                             if (ears == Ears.READY) Icons.Rounded.Mic else Icons.Rounded.MicOff,
                             "Talk to the assistant",
                         ) {
@@ -229,12 +224,12 @@ fun App(
                             else if (!allowed) askPermission() else hearing.start()
                         }
                         if (isHome)
-                            CornerButton(
+                            IconButton(
                                 Icons.Rounded.Apps,
                                 "Meta’s home screen",
-                                home::openOriginal,
+                                onClick = home::openOriginal,
                             )
-                        CornerButton(Icons.Rounded.Settings, "Settings") {
+                        IconButton(Icons.Rounded.Settings, "Settings") {
                             detail = Detail.Settings
                         }
                     }
@@ -245,7 +240,7 @@ fun App(
                 Sheet(
                     detail,
                     {
-                        if (detail.isSignIn) engine.cancelSignIn()
+                        if (detail.isSignIn) engine.login.cancel()
                         detail = null
                     },
                 ) {
@@ -259,17 +254,6 @@ fun App(
         }
     }
 }
-
-@Composable
-private fun CornerButton(icon: ImageVector, label: String, onClick: () -> Unit) =
-    Box(
-        Modifier.press(depth = 0.88f, onClick = onClick).size(48.dp).semantics {
-            contentDescription = label
-        },
-        Alignment.Center,
-    ) {
-        Icon(icon, null, Modifier.size(24.dp), LocalPalette.current.soft)
-    }
 
 private val Detail?.isSignIn
     get() = this is Detail.SignInCode || this is Detail.SignInForm || this is Detail.SignInPage
@@ -306,7 +290,7 @@ private fun Sheet(detail: Detail?, close: () -> Unit, content: @Composable (Deta
         Box(
             Modifier.fillMaxSize()
                 .background(Color.Black.copy(alpha = if (p.dark) 0.62f else 0.42f))
-                .clickable(remember { MutableInteractionSource() }, null, onClick = close),
+                .quietPress(close),
             // Leaves room for the keyboard.
             if (
                 (detail ?: last).let {
@@ -321,21 +305,19 @@ private fun Sheet(detail: Detail?, close: () -> Unit, content: @Composable (Deta
                     .padding(24.dp)
                     .clip(RoundedCornerShape(36.dp))
                     .background(p.card)
-                    .clickable(remember { MutableInteractionSource() }, null) {},
+                    .quietPress(),
             ) {
                 Box(Modifier.padding(36.dp)) { (detail ?: last)?.let { key(it) { content(it) } } }
-                Box(
-                    Modifier.align(Alignment.TopEnd)
-                        .padding(24.dp)
-                        .press(depth = 0.88f, onClick = close)
-                        .size(56.dp)
-                        .clip(CircleShape)
-                        .background(p.raised)
-                        .semantics { contentDescription = "Close" },
-                    Alignment.Center,
-                ) {
-                    Icon(Icons.Rounded.Close, null, Modifier.size(26.dp), p.ink)
-                }
+                IconButton(
+                    Icons.Rounded.Close,
+                    "Close",
+                    Modifier.align(Alignment.TopEnd).padding(24.dp),
+                    56.dp,
+                    26.dp,
+                    p.ink,
+                    p.raised,
+                    close,
+                )
             }
         }
     }
@@ -350,18 +332,12 @@ private fun Idle(engine: Engine, night: Boolean, wake: () -> Unit) {
     val now by rememberNow()
     val weather =
         remember(engine) {
-            engine.config.pages
-                .flatMap { it.widgets }
-                .filterIsInstance<WidgetConfig.Weather>()
-                .firstOrNull()
+            engine.config.widgets.filterIsInstance<WidgetConfig.Weather>().firstOrNull()
         }
     val calendar =
         remember(engine) {
-            engine.config.pages
-                .flatMap { it.widgets }
-                .filterIsInstance<WidgetConfig.Calendar>()
-                .firstOrNull()
-                ?: engine.calendars.keys.firstOrNull()?.let {
+            engine.config.widgets.filterIsInstance<WidgetConfig.Calendar>().firstOrNull()
+                ?: engine.sourcesOf<CalendarSource>().keys.firstOrNull()?.let {
                     WidgetConfig.Calendar(listOf(0, 0), listOf(1, 1), it)
                 }
         }
@@ -370,9 +346,7 @@ private fun Idle(engine: Engine, night: Boolean, wake: () -> Unit) {
     val soft = if (night) Color(0xFF5F4A33) else Color(0xFF9DA7A8)
     CompositionLocalProvider(LocalPalette provides Dark) {
         Box(
-            Modifier.fillMaxSize()
-                .background(Color.Black)
-                .clickable(remember { MutableInteractionSource() }, null, onClick = wake),
+            Modifier.fillMaxSize().background(Color.Black).quietPress(wake),
             Alignment.Center,
         ) {
             Column(

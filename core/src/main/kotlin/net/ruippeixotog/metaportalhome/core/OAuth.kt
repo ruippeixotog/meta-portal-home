@@ -9,23 +9,18 @@ import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.Base64
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.jsonObject
 import okhttp3.FormBody
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
-
-val json = Json {
-    ignoreUnknownKeys = true
-    explicitNulls = false
-}
 
 @Serializable data class Token(val refresh: String, val access: String, val expiresAt: Long)
 
@@ -79,10 +74,10 @@ data class OAuthService(
     }
 }
 
-private fun random(bytes: Int = 32): String =
-    Base64.getUrlEncoder()
-        .withoutPadding()
-        .encodeToString(ByteArray(bytes).also { SecureRandom().nextBytes(it) })
+private fun base64(bytes: ByteArray): String =
+    Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
+
+private fun random(): String = base64(ByteArray(32).also { SecureRandom().nextBytes(it) })
 
 /**
  * Signs in through the device's browser. The service sends the browser back to a server listening
@@ -102,19 +97,17 @@ class OAuthLogin(
             .toHttpUrl()
             .newBuilder()
             .apply {
-                addQueryParameter("response_type", "code")
-                addQueryParameter("client_id", service.clientId)
-                addQueryParameter("redirect_uri", redirect)
-                addQueryParameter("state", state)
+                query(
+                    "response_type" to "code",
+                    "client_id" to service.clientId,
+                    "redirect_uri" to redirect,
+                    "state" to state,
+                )
                 service.scope?.let { addQueryParameter("scope", it) }
                 service.extra.forEach { (k, v) -> addQueryParameter(k, v) }
                 if (service.pkce) {
                     val hash = MessageDigest.getInstance("SHA-256").digest(verifier.toByteArray())
-                    addQueryParameter(
-                        "code_challenge",
-                        Base64.getUrlEncoder().withoutPadding().encodeToString(hash),
-                    )
-                    addQueryParameter("code_challenge_method", "S256")
+                    query("code_challenge" to base64(hash), "code_challenge_method" to "S256")
                 }
             }
             .build()
@@ -135,23 +128,21 @@ class OAuthLogin(
             withContext(Dispatchers.IO) { awaitCode(it) }
         }
         val form =
-            FormBody.Builder()
-                .add("grant_type", "authorization_code")
-                .add("code", code)
-                .add("client_id", service.clientId)
-                .add("redirect_uri", redirect)
-        service.clientSecret?.let { form.add("client_secret", it) }
-        if (service.pkce) form.add("code_verifier", verifier)
-        return requestToken(http, service, form.build(), null)
+            form(
+                "grant_type" to "authorization_code",
+                "code" to code,
+                "client_id" to service.clientId,
+                "redirect_uri" to redirect,
+                "client_secret" to service.clientSecret,
+                "code_verifier" to verifier.takeIf { service.pkce },
+            )
+        return requestToken(http, service, form, null)
     }
 
     private suspend fun awaitCode(server: ServerSocket): String {
         val deadline = System.currentTimeMillis() + 10 * 60_000
         while (System.currentTimeMillis() < deadline) {
-            kotlin.coroutines.coroutineContext.let {
-                if (it[kotlinx.coroutines.Job]?.isActive == false)
-                    throw kotlinx.coroutines.CancellationException()
-            }
+            currentCoroutineContext().ensureActive()
             val socket =
                 try {
                     server.accept()
@@ -229,10 +220,7 @@ class DeviceLogin(private val http: OkHttpClient, private val service: OAuthServ
         val (status, start) =
             post(
                 service.deviceUrl!!,
-                FormBody.Builder()
-                    .add("client_id", service.clientId)
-                    .add("scope", service.scope.orEmpty())
-                    .build(),
+                form("client_id" to service.clientId, "scope" to service.scope.orEmpty()),
             )
         if (status != 200)
             when (start.str("error") ?: start.str("error_code")) {
@@ -254,12 +242,12 @@ class DeviceLogin(private val http: OkHttpClient, private val service: OAuthServ
         val deadline =
             System.currentTimeMillis() + ((start.num("expires_in") ?: 1800.0) * 1000).toLong()
         val form =
-            FormBody.Builder()
-                .add("client_id", service.clientId)
-                .add("client_secret", service.clientSecret.orEmpty())
-                .add("device_code", start.str("device_code")!!)
-                .add("grant_type", "urn:ietf:params:oauth:grant-type:device_code")
-                .build()
+            form(
+                "client_id" to service.clientId,
+                "client_secret" to service.clientSecret.orEmpty(),
+                "device_code" to start.str("device_code")!!,
+                "grant_type" to "urn:ietf:params:oauth:grant-type:device_code",
+            )
         while (System.currentTimeMillis() < deadline) {
             delay(wait)
             val (code, answer) =
@@ -284,8 +272,7 @@ class DeviceLogin(private val http: OkHttpClient, private val service: OAuthServ
         withContext(Dispatchers.IO) {
             http.newCall(Request.Builder().url(url).post(form).build()).execute().use {
                 it.code to
-                    (runCatching { json.parseToJsonElement(it.body!!.string()).jsonObject }
-                        .getOrNull() ?: JsonObject(emptyMap()))
+                    (runCatching { parseObject(it.body!!.string()) }.getOrDefault(emptyObject))
             }
         }
 }
@@ -314,7 +301,7 @@ internal suspend fun requestToken(
                 throw AuthException("Sign-in was not accepted (${response.code})")
             if (!response.isSuccessful)
                 throw IOException("Sign-in service returned ${response.code}")
-            token(json.parseToJsonElement(body).jsonObject, oldRefresh)
+            token(parseObject(body), oldRefresh)
         }
     }
 
@@ -335,15 +322,14 @@ class Session(
         val token = store.get(key) ?: throw AuthException("Not signed in")
         if (token.expiresAt - 60_000 > System.currentTimeMillis()) return token.access
         val form =
-            FormBody.Builder()
-                .add("grant_type", "refresh_token")
-                .add("refresh_token", token.refresh)
-                .add("client_id", service.clientId)
-        service.clientSecret?.let { form.add("client_secret", it) }
+            form(
+                "grant_type" to "refresh_token",
+                "refresh_token" to token.refresh,
+                "client_id" to service.clientId,
+                "client_secret" to service.clientSecret,
+            )
         try {
-            requestToken(http, service, form.build(), token.refresh)
-                .also { store.put(key, it) }
-                .access
+            requestToken(http, service, form, token.refresh).also { store.put(key, it) }.access
         } catch (e: AuthException) {
             store.put(key, null)
             throw e

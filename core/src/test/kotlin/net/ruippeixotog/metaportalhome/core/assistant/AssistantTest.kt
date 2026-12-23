@@ -1,4 +1,4 @@
-package net.ruippeixotog.metaportalhome.core
+package net.ruippeixotog.metaportalhome.core.assistant
 
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.Test
@@ -20,6 +20,20 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
+import net.ruippeixotog.metaportalhome.core.ConfigException
+import net.ruippeixotog.metaportalhome.core.ConfigParser
+import net.ruippeixotog.metaportalhome.core.Place
+import net.ruippeixotog.metaportalhome.core.assistant.tools.HomeRisk
+import net.ruippeixotog.metaportalhome.core.assistant.tools.HomeTools
+import net.ruippeixotog.metaportalhome.core.assistant.tools.Tool
+import net.ruippeixotog.metaportalhome.core.assistant.tools.ToolResult
+import net.ruippeixotog.metaportalhome.core.assistant.tools.failure
+import net.ruippeixotog.metaportalhome.core.assistant.tools.locationTool
+import net.ruippeixotog.metaportalhome.core.json
+import net.ruippeixotog.metaportalhome.core.obj
+import net.ruippeixotog.metaportalhome.core.sources.DemoHome
+import net.ruippeixotog.metaportalhome.core.sources.HomeSource
+import net.ruippeixotog.metaportalhome.core.str
 import okhttp3.OkHttpClient
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener

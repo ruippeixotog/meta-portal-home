@@ -8,13 +8,9 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
-import okhttp3.FormBody
-import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
 
 /** Home Assistant asks for something the app has no form for. */
 class NoNativeLogin : Exception()
@@ -33,10 +29,9 @@ class HomeAssistantLogin(private val http: OkHttpClient, url: String) {
      */
     suspend fun run(answer: suspend (LoginStep) -> Map<String, String>): Token {
         val provider =
-            send("providers", null)
-                .arr("providers")
-                .map { it.jsonObject }
-                .firstOrNull { it.str("type") == "homeassistant" } ?: throw NoNativeLogin()
+            send("providers", null).objects("providers").firstOrNull {
+                it.str("type") == "homeassistant"
+            } ?: throw NoNativeLogin()
         val start = buildJsonObject {
             put("client_id", service.clientId)
             put("redirect_uri", "${OAuthService.ORIGIN}/callback")
@@ -63,16 +58,20 @@ class HomeAssistantLogin(private val http: OkHttpClient, url: String) {
                 if (reply.str("reason") == "too_many_retry") "Too many wrong codes. Try again"
                 else "Home Assistant ended the sign-in",
             )
-        val form =
-            FormBody.Builder()
-                .add("grant_type", "authorization_code")
-                .add("code", reply.str("result")!!)
-                .add("client_id", service.clientId)
-        return requestToken(http, service, form.build(), null)
+        return requestToken(
+            http,
+            service,
+            form(
+                "grant_type" to "authorization_code",
+                "code" to reply.str("result")!!,
+                "client_id" to service.clientId,
+            ),
+            null,
+        )
     }
 
     private fun step(reply: JsonObject): LoginStep {
-        val fields = reply.arr("data_schema").map { it.jsonObject }
+        val fields = reply.objects("data_schema")
         if (
             fields.isEmpty() ||
                 fields.any { it.str("type") != "string" || it.str("name") !in KNOWN }
@@ -92,8 +91,7 @@ class HomeAssistantLogin(private val http: OkHttpClient, url: String) {
     private suspend fun send(path: String, body: JsonObject?): JsonObject =
         withContext(Dispatchers.IO) {
             val request = Request.Builder().url("$base/auth/$path")
-            if (body != null)
-                request.post(body.toString().toRequestBody("application/json".toMediaType()))
+            if (body != null) request.post(body.toBody())
             http.newCall(request.build()).execute().use {
                 when {
                     it.code == 404 && path.startsWith("login_flow/") ->
@@ -101,7 +99,7 @@ class HomeAssistantLogin(private val http: OkHttpClient, url: String) {
                     it.code == 403 -> throw AuthException("Home Assistant refused this device")
                     !it.isSuccessful -> throw IOException("Home Assistant returned ${it.code}")
                 }
-                json.parseToJsonElement(it.body!!.string()).jsonObject
+                parseObject(it.body!!.string())
             }
         }
 

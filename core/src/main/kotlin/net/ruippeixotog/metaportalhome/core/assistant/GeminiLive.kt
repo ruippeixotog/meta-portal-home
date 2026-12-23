@@ -1,4 +1,4 @@
-package net.ruippeixotog.metaportalhome.core
+package net.ruippeixotog.metaportalhome.core.assistant
 
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -6,16 +6,29 @@ import java.util.Base64
 import java.util.Locale
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.addJsonObject
-import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
+import net.ruippeixotog.metaportalhome.core.assistant.tools.Tool
+import net.ruippeixotog.metaportalhome.core.assistant.tools.failure
+import net.ruippeixotog.metaportalhome.core.assistant.tools.field
+import net.ruippeixotog.metaportalhome.core.assistant.tools.parameters
+import net.ruippeixotog.metaportalhome.core.assistant.tools.success
+import net.ruippeixotog.metaportalhome.core.emptyObject
+import net.ruippeixotog.metaportalhome.core.flag
+import net.ruippeixotog.metaportalhome.core.obj
+import net.ruippeixotog.metaportalhome.core.objects
+import net.ruippeixotog.metaportalhome.core.parseObject
+import net.ruippeixotog.metaportalhome.core.str
+import net.ruippeixotog.metaportalhome.core.strings
+import net.ruippeixotog.metaportalhome.core.text
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -135,8 +148,7 @@ class GeminiLive(
                         else "The web can't be searched right now",
                     )
                 }
-            if (answer.isNullOrBlank()) failure("Nothing was found")
-            else ToolResult(buildJsonObject { put("result", answer) })
+            if (answer.isNullOrBlank()) failure("Nothing was found") else success(answer)
         }
 
     private suspend fun search(question: String): String {
@@ -206,44 +218,39 @@ class GeminiLive(
         }
 
         override fun hear(pcm: ByteArray) {
-            socket.send(
-                buildJsonObject {
-                    putJsonObject("realtimeInput") {
-                        putJsonObject("audio") {
-                            put("mimeType", "audio/pcm;rate=$MICROPHONE_RATE")
-                            put("data", Base64.getEncoder().encodeToString(pcm))
-                        }
+            send {
+                putJsonObject("realtimeInput") {
+                    putJsonObject("audio") {
+                        put("mimeType", "audio/pcm;rate=$MICROPHONE_RATE")
+                        put("data", Base64.getEncoder().encodeToString(pcm))
                     }
                 }
-                    .toString(),
-            )
+            }
         }
 
         fun ask(text: String) {
-            socket.send(
-                buildJsonObject { putJsonObject("realtimeInput") { put("text", text) } }.toString(),
-            )
+            send { putJsonObject("realtimeInput") { put("text", text) } }
+        }
+
+        private fun send(message: JsonObjectBuilder.() -> Unit) {
+            socket.send(buildJsonObject(message).toString())
         }
 
         override fun answer(call: LiveEvent.Call, result: JsonElement) {
-            socket.send(
-                buildJsonObject {
-                    putJsonObject("toolResponse") {
-                        putJsonArray("functionResponses") {
-                            addJsonObject {
-                                put("id", call.id)
-                                put("name", call.name)
-                                put(
-                                    "response",
-                                    result as? JsonObject
-                                        ?: buildJsonObject { put("result", result) },
-                                )
-                            }
+            send {
+                putJsonObject("toolResponse") {
+                    putJsonArray("functionResponses") {
+                        addJsonObject {
+                            put("id", call.id)
+                            put("name", call.name)
+                            put(
+                                "response",
+                                result as? JsonObject ?: buildJsonObject { put("result", result) },
+                            )
                         }
                     }
                 }
-                    .toString(),
-            )
+            }
         }
 
         override fun close() {
@@ -254,9 +261,9 @@ class GeminiLive(
     companion object {
         private const val DAY_MS = 24 * 60 * 60_000L
         private const val SEARCH_MS = 18_000L
-        private const val UNREACHABLE = "Gemini can’t be reached"
+        internal const val UNREACHABLE = "Gemini can’t be reached"
         private const val LIMIT = "Gemini’s limit is used up for now. Try again later"
-        private const val ENDED = "Gemini ended the conversation. Try again"
+        internal const val ENDED = "Gemini ended the conversation. Try again"
         const val MICROPHONE_RATE = 16_000
         const val SPEAKER_RATE = 24_000
 
@@ -285,20 +292,17 @@ class GeminiLive(
                         if (search) addJsonObject { putJsonObject("googleSearch") {} }
                         if (tools.isNotEmpty())
                             addJsonObject {
-                                put(
-                                    "functionDeclarations",
-                                    buildJsonArray {
-                                        tools.forEach { t ->
-                                            // Blocking makes the spoken answer wait for the result.
-                                            addJsonObject {
-                                                put("name", t.name)
-                                                put("description", t.description)
-                                                t.parameters?.let { put("parameters", it) }
-                                                put("behavior", "BLOCKING")
-                                            }
+                                putJsonArray("functionDeclarations") {
+                                    tools.forEach { t ->
+                                        // Blocking makes the spoken answer wait for the result.
+                                        addJsonObject {
+                                            put("name", t.name)
+                                            put("description", t.description)
+                                            t.parameters?.let { put("parameters", it) }
+                                            put("behavior", "BLOCKING")
                                         }
-                                    },
-                                )
+                                    }
+                                }
                             }
                     }
                     putJsonObject("inputAudioTranscription") {}
@@ -313,35 +317,75 @@ class GeminiLive(
 
         /** What one message from the server says, in the order it should be handled. */
         fun parse(message: String): List<LiveEvent> = buildList {
-            val root =
-                runCatching { json.parseToJsonElement(message).jsonObject }.getOrNull()
-                    ?: return@buildList
+            val root = runCatching { parseObject(message) }.getOrNull() ?: return@buildList
             if ("setupComplete" in root) add(LiveEvent.Ready)
             root.obj("serverContent")?.let { content ->
-                if (content.str("interrupted") == "true") add(LiveEvent.Interrupted)
+                if (content.flag("interrupted")) add(LiveEvent.Interrupted)
                 content.obj("inputTranscription")?.str("text")?.let { add(LiveEvent.Heard(it)) }
                 content.obj("outputTranscription")?.str("text")?.let { add(LiveEvent.Said(it)) }
-                content.obj("modelTurn")?.arr("parts")?.forEach { part ->
-                    (part as? JsonObject)?.obj("inlineData")?.str("data")?.let {
+                content.obj("modelTurn")?.objects("parts")?.forEach { part ->
+                    part.obj("inlineData")?.str("data")?.let {
                         add(LiveEvent.Sound(Base64.getDecoder().decode(it)))
                     }
                 }
-                if (content.str("turnComplete") == "true") add(LiveEvent.TurnDone)
+                if (content.flag("turnComplete")) add(LiveEvent.TurnDone)
             }
-            root.obj("toolCall")?.arr("functionCalls")?.forEach { call ->
-                (call as? JsonObject)?.let {
-                    add(
-                        LiveEvent.Call(
-                            it.str("id").orEmpty(),
-                            it.str("name").orEmpty(),
-                            it.obj("args") ?: JsonObject(emptyMap()),
-                        ),
-                    )
-                }
+            root.obj("toolCall")?.objects("functionCalls")?.forEach {
+                add(
+                    LiveEvent.Call(
+                        it.str("id").orEmpty(),
+                        it.str("name").orEmpty(),
+                        it.obj("args") ?: emptyObject,
+                    ),
+                )
             }
             root.obj("toolCallCancellation")?.strings("ids")?.forEach {
                 add(LiveEvent.CallCancelled(it))
             }
         }
     }
+}
+
+/** The parts of a JSON schema that Gemini accepts. */
+private val schemaKeys =
+    setOf(
+        "type",
+        "description",
+        "enum",
+        "items",
+        "properties",
+        "required",
+        "anyOf",
+        "minimum",
+        "maximum",
+        "nullable",
+    )
+
+/** Keeps the parts of a JSON schema that Gemini accepts. Null when the schema has no fields. */
+fun geminiSchema(schema: JsonObject): JsonObject? {
+    fun clean(e: JsonElement): JsonElement =
+        when (e) {
+            is JsonObject ->
+                JsonObject(
+                    e.filterKeys { it in schemaKeys }
+                        .mapValues { (key, value) ->
+                            when {
+                                key == "properties" && value is JsonObject ->
+                                    JsonObject(value.mapValues { clean(it.value) })
+                                key == "items" || key == "anyOf" -> clean(value)
+                                // Gemini takes a list of options as text only.
+                                key == "enum" && value is JsonArray ->
+                                    JsonArray(
+                                        value.mapNotNull { v ->
+                                            v.text()?.let { JsonPrimitive(it) }
+                                        },
+                                    )
+                                else -> value
+                            }
+                        },
+                )
+            is JsonArray -> JsonArray(e.map(::clean))
+            else -> e
+        }
+    return if (schema.obj("properties").isNullOrEmpty()) null else clean(schema) as JsonObject
 }

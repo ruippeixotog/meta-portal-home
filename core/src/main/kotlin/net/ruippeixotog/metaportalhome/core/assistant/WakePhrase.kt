@@ -1,8 +1,12 @@
-package net.ruippeixotog.metaportalhome.core
+package net.ruippeixotog.metaportalhome.core.assistant
 
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import net.ruippeixotog.metaportalhome.core.arr
+import net.ruippeixotog.metaportalhome.core.json
+import net.ruippeixotog.metaportalhome.core.num
+import net.ruippeixotog.metaportalhome.core.str
 
 /** Finds the [phrases] that start a conversation in what the Vosk speech recogniser hears. */
 class WakePhrases(private val phrases: List<String>) {

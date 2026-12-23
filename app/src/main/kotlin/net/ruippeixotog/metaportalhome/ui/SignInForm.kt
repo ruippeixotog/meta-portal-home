@@ -12,7 +12,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
-import androidx.compose.material3.Icon
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -37,7 +36,7 @@ import net.ruippeixotog.metaportalhome.LoginForm
 internal fun SignInFormDetail(name: String) {
     val engine = LocalEngine.current
     val p = LocalPalette.current
-    val live by engine.loginForm.collectAsState()
+    val live by engine.login.form.collectAsState()
     // Keeps the last form while the sheet fades out.
     var last by remember { mutableStateOf<LoginForm?>(null) }
     LaunchedEffect(live) { if (live != null) last = live }
@@ -56,7 +55,7 @@ internal fun SignInFormDetail(name: String) {
     val complete = fields.all { !values[it].isNullOrEmpty() }
     val send = {
         if (complete && !form.busy)
-            engine.answer(
+            engine.login.answer(
                 fields.associateWith {
                     values[it]!!.let { v -> if (it == "password") v else v.trim() }
                 },
@@ -159,20 +158,11 @@ private fun Field(
             }
         }
         if (secret)
-            Box(
-                Modifier.press(depth = 0.88f) { visible = !visible }
-                    .size(48.dp)
-                    .semantics {
-                        contentDescription = if (visible) "Hide password" else "Show password"
-                    },
-                Alignment.Center,
+            IconButton(
+                if (visible) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                if (visible) "Hide password" else "Show password",
             ) {
-                Icon(
-                    if (visible) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
-                    null,
-                    Modifier.size(24.dp),
-                    p.soft,
-                )
+                visible = !visible
             }
     }
 }

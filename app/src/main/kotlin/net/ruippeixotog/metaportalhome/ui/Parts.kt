@@ -43,6 +43,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -90,6 +91,32 @@ fun Modifier.press(enabled: Boolean = true, depth: Float = 0.97f, onClick: () ->
             scaleY = scale
         }
         .clickable(source, null, enabled, onClick = onClick)
+}
+
+/** A press that shows nothing under the finger. */
+@Composable
+fun Modifier.quietPress(onClick: () -> Unit = {}): Modifier =
+    clickable(remember { MutableInteractionSource() }, null, onClick = onClick)
+
+/** Follows one finger at a time by its horizontal position. [onUp] gets null when it was lost. */
+suspend fun PointerInputScope.followFinger(
+    onDown: (Float) -> Unit,
+    onMove: (Float) -> Unit = onDown,
+    onUp: (Float?) -> Unit = {},
+) = awaitEachGesture {
+    val down = awaitFirstDown().also { it.consume() }
+    onDown(down.position.x)
+    var last: Float? = null
+    while (true) {
+        val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+        change.consume()
+        if (!change.pressed) {
+            last = change.position.x
+            break
+        }
+        onMove(change.position.x)
+    }
+    onUp(last)
 }
 
 @Composable
@@ -146,6 +173,33 @@ fun Badge(
         Icon(icon, null, Modifier.size(size * 0.5f), front)
     }
 }
+
+/** A round button with only an icon, on [back] when it has one. */
+@Composable
+fun IconButton(
+    icon: ImageVector,
+    label: String,
+    modifier: Modifier = Modifier,
+    size: Dp = 48.dp,
+    iconSize: Dp = 24.dp,
+    tint: Color = soft,
+    back: Color? = null,
+    onClick: () -> Unit,
+) =
+    Box(
+        modifier
+            .press(depth = 0.88f, onClick = onClick)
+            .size(size)
+            .then(if (back != null) Modifier.clip(CircleShape).background(back) else Modifier)
+            .semantics { contentDescription = label },
+        Alignment.Center,
+    ) {
+        Icon(icon, null, Modifier.size(iconSize), tint)
+    }
+
+/** The colour of a calendar. */
+@Composable
+fun Dot(color: Long, size: Dp) = Box(Modifier.size(size).clip(CircleShape).background(Color(color)))
 
 @Composable
 fun Toggle(on: Boolean, label: String, onChange: (Boolean) -> Unit) {
@@ -257,22 +311,20 @@ fun Slider(
             .background(p.raised)
             .semantics { contentDescription = label }
             .pointerInput(Unit) {
-                awaitEachGesture {
-                    fun at(x: Float) =
-                        ((x - 12.dp.toPx()) / (size.width - 24.dp.toPx())).coerceIn(0f, 1f)
-                    val down = awaitFirstDown().also { it.consume() }
-                    held.drag(at(down.position.x))
-                    while (true) {
-                        val change =
-                            awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
-                        change.consume()
-                        held.drag(at(change.position.x))
-                        if (!change.pressed) break
-                        drag(at(change.position.x))
-                    }
-                    held.value?.let(done)
-                    held.release()
-                }
+                fun at(x: Float) =
+                    ((x - 12.dp.toPx()) / (size.width - 24.dp.toPx())).coerceIn(0f, 1f)
+                followFinger(
+                    onDown = { held.drag(at(it)) },
+                    onMove = {
+                        held.drag(at(it))
+                        drag(at(it))
+                    },
+                    onUp = { x ->
+                        if (x != null) held.drag(at(x))
+                        held.value?.let(done)
+                        held.release()
+                    },
+                )
             },
     ) {
         val x = 12.dp.toPx() + (size.width - 24.dp.toPx()) * shown

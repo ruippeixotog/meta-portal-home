@@ -354,7 +354,7 @@ The house's location comes from the **Home** zone of the first Home Assistant so
 
 ## Create a background
 
-This needs a little Kotlin and a rebuild. The files are in `app/src/main/kotlin/net/ruippeixotog/metaportalhome/ui/`, except for `Config.kt`, which is in `core/`.
+This needs a little Kotlin and a rebuild. The files are in `app/src/main/kotlin/net/ruippeixotog/metaportalhome/ui/backgrounds/`, except for `Config.kt`, which is in `core/`.
 
 **1. Name it.** Add an entry to `Background` in [Config.kt](../core/src/main/kotlin/net/ruippeixotog/metaportalhome/core/Config.kt). The text in `@SerialName` is what people write in the YAML:
 
@@ -362,11 +362,11 @@ This needs a little Kotlin and a rebuild. The files are in `app/src/main/kotlin/
 @SerialName("porto") PORTO,
 ```
 
-**2. Draw it.** Create `Porto.kt`. A background is a function from the sun and a width in pixels to a picture. [Sketch.kt](../app/src/main/kotlin/net/ruippeixotog/metaportalhome/ui/Sketch.kt) has the parts that scenes share:
+**2. Draw it.** Create `Porto.kt`. A background is a function from the sun and a width in pixels to a picture. [Sketch.kt](../app/src/main/kotlin/net/ruippeixotog/metaportalhome/ui/backgrounds/Sketch.kt) has the parts that scenes share:
 
 - `Phases` holds the colours for seven times of day and blends between them.
 - `Shades` is one set of colours. `sky`, `glow`, `glint`, `lamp` and `stars` are used by the shared parts, and `tones` are your scene's own.
-- `Sketch` has tools for drawing: `sky`, `glow`, `fill`, `line`, `rect` and `shine`.
+- `Sketch` has tools for drawing: `sky`, `glow`, `fill`, `line`, `rect`, `circle`, `shape` and `shine`.
 
 ```kotlin
 // Tones: hills, river.
@@ -387,7 +387,7 @@ private class Porto(canvas: Canvas, s: Shades, sun: Sun) : Sketch(canvas, s, sun
 }
 ```
 
-**3. List it.** Add a line to `Background.scene` in [Backdrop.kt](../app/src/main/kotlin/net/ruippeixotog/metaportalhome/ui/Backdrop.kt). The build fails until you do:
+**3. List it.** Add a line to `Background.scene` in [Scene.kt](../app/src/main/kotlin/net/ruippeixotog/metaportalhome/ui/backgrounds/Scene.kt). The build fails until you do:
 
 ```kotlin
 Background.PORTO -> Scene("Porto", ::porto)
@@ -412,9 +412,10 @@ The colours of cards and text are the two palettes in [Theme.kt](../app/src/main
 `core/` holds the YAML format and the data sources, and knows nothing about drawing. `app/` draws them.
 
 - **A widget:** add a class to `WidgetConfig` in `Config.kt`, listing the Home Assistant entities it follows, and draw it in `Widgets.kt`. For a detail view, add an entry to `Detail` in `Model.kt` and draw it in `Details.kt`.
-- **A source:** add a class to `SourceConfig` in `Config.kt`, and start it in `Engine.kt`. Give it sample data in `Demo.kt`, so that it works with `demo: true`.
+- **A source:** follow the steps on `Source` in [Source.kt](../core/src/main/kotlin/net/ruippeixotog/metaportalhome/core/sources/Source.kt).
+- **Something the assistant can do:** follow the steps on `AssistantTools` in [AssistantTools.kt](../app/src/main/kotlin/net/ruippeixotog/metaportalhome/AssistantTools.kt).
 
-Run the tests with `./gradlew :core:test`. They also check the complete examples in this guide.
+Format the code with `./gradlew ktfmtFormat`. Run the tests with `./gradlew :core:test`. They also check the complete examples in this guide.
 
 ## Troubleshooting
 

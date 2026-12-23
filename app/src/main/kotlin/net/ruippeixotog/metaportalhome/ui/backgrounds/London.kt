@@ -1,4 +1,4 @@
-package net.ruippeixotog.metaportalhome.ui
+package net.ruippeixotog.metaportalhome.ui.backgrounds
 
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -238,13 +238,7 @@ private class London(canvas: Canvas, s: Shades, sun: Sun) : Sketch(canvas, s, su
         val line = mix(shaded, slate, 0.35f)
         fun wing(left: Float, right: Float, top: Float) {
             fill(
-                Path().apply {
-                    moveTo(left + 3, top)
-                    lineTo(left + 9, top - 8)
-                    lineTo(right - 9, top - 8)
-                    lineTo(right - 3, top)
-                    close()
-                },
+                shape(left + 3, top, left + 9, top - 8, right - 9, top - 8, right - 3, top),
                 mix(slate, face, 0.25f).toInt(),
             )
             rect(left, top, right, BANK + 6, face.toInt())
@@ -256,12 +250,7 @@ private class London(canvas: Canvas, s: Shades, sun: Sun) : Sketch(canvas, s, su
                 val clear = if (x < 300) 0.4f else 1f
                 rect(x - 1.1f, top - 4, x + 1.1f, BANK, line.fade(0.45f * clear))
                 fill(
-                    Path().apply {
-                        moveTo(x - 1.6f, top - 3)
-                        lineTo(x, top - 11)
-                        lineTo(x + 1.6f, top - 3)
-                        close()
-                    },
+                    shape(x - 1.6f, top - 3, x, top - 11, x + 1.6f, top - 3),
                     face.toInt(),
                 )
                 if (i < bays)
@@ -302,23 +291,20 @@ private class London(canvas: Canvas, s: Shades, sun: Sun) : Sketch(canvas, s, su
         }
         fun taper(low: Float, high: Float, from: Float, to: Float, color: Long) {
             fill(
-                Path().apply {
-                    moveTo(x - low, y(from))
-                    lineTo(x - high, y(to))
-                    lineTo(x + high, y(to))
-                    lineTo(x + low, y(from))
-                    close()
-                },
+                shape(x - low, y(from), x - high, y(to), x + high, y(to), x + low, y(from)),
                 color.toInt(),
             )
             fill(
-                Path().apply {
-                    moveTo(x + low * 0.35f, y(from))
-                    lineTo(x + high * 0.35f, y(to))
-                    lineTo(x + high, y(to))
-                    lineTo(x + low, y(from))
-                    close()
-                },
+                shape(
+                    x + low * 0.35f,
+                    y(from),
+                    x + high * 0.35f,
+                    y(to),
+                    x + high,
+                    y(to),
+                    x + low,
+                    y(from),
+                ),
                 0xFF0A1018.fade(0.16f),
             )
         }
@@ -348,21 +334,15 @@ private class London(canvas: Canvas, s: Shades, sun: Sun) : Sketch(canvas, s, su
         // The clock stage, a little wider than the shaft.
         taper(13.2f, 15.8f, 46f, 48f, shaded)
         block(15.8f, 48f, 62.5f, stone)
-        paint.color = mix(shaded, slate, 0.5f).toInt()
-        canvas.drawCircle(x, y(55.2f), 11.6f, paint)
-        paint.color = dial.toInt()
-        canvas.drawCircle(x, y(55.2f), 10f, paint)
+        circle(x, y(55.2f), 11.6f, mix(shaded, slate, 0.5f).toInt())
+        circle(x, y(55.2f), 10f, dial.toInt())
         for (hour in 0..11) {
             val a = hour * PI.toFloat() / 6
-            paint.color = slate.fade(0.6f)
-            canvas.drawCircle(x + 8.2f * sin(a), y(55.2f) - 8.2f * cos(a), 0.6f, paint)
+            circle(x + 8.2f * sin(a), y(55.2f) - 8.2f * cos(a), 0.6f, slate.fade(0.6f))
         }
         fun hand(turn: Float, length: Float, width: Float) =
             line(
-                Path().apply {
-                    moveTo(x, y(55.2f))
-                    lineTo(x + length * sin(turn), y(55.2f) - length * cos(turn))
-                },
+                segment(x, y(55.2f), x + length * sin(turn), y(55.2f) - length * cos(turn)),
                 width,
                 slate.toInt(),
             )
@@ -379,12 +359,7 @@ private class London(canvas: Canvas, s: Shades, sun: Sun) : Sketch(canvas, s, su
         )
         rect(x - 16.4f, y(63.2f), x + 16.4f, y(62.2f), mix(stone, dial, 0.3f).toInt())
         for (side in listOf(-15f, 15f)) fill(
-            Path().apply {
-                moveTo(x + side - 1.7f, y(63f))
-                lineTo(x + side, y(72f))
-                lineTo(x + side + 1.7f, y(63f))
-                close()
-            },
+            shape(x + side - 1.7f, y(63f), x + side, y(72f), x + side + 1.7f, y(63f)),
             stone.toInt(),
         )
         taper(15.4f, 6.4f, 68.5f, 78.5f, slate)
@@ -398,8 +373,7 @@ private class London(canvas: Canvas, s: Shades, sun: Sun) : Sketch(canvas, s, su
         )
         taper(6.8f, 0.7f, 82.5f, 95f, slate)
         rect(x - 0.6f, y(98.5f), x + 0.6f, y(94f), mix(stone, dial, 0.3f).toInt())
-        paint.color = mix(stone, dial, 0.3f).toInt()
-        canvas.drawCircle(x, y(96f), 1.3f, paint)
+        circle(x, y(96f), 1.3f, mix(stone, dial, 0.3f).toInt())
     }
 
     fun deck(x: Float) = 243f - 20 * (x - 490) / (W - 490)
@@ -415,13 +389,7 @@ private class London(canvas: Canvas, s: Shades, sun: Sun) : Sketch(canvas, s, su
             span *= 1.09f
         }
         fill(
-            Path().apply {
-                moveTo(490f, deck(490f))
-                lineTo(W, deck(W))
-                lineTo(W, WATER + 1)
-                lineTo(490f, WATER + 1)
-                close()
-            },
+            shape(490f, deck(490f), W, deck(W), W, WATER + 1, 490f, WATER + 1),
             bridge[0].toInt(),
         )
         for ((left, right) in piers.zipWithNext()) {
@@ -436,18 +404,12 @@ private class London(canvas: Canvas, s: Shades, sun: Sun) : Sketch(canvas, s, su
             )
         }
         line(
-            Path().apply {
-                moveTo(490f, deck(490f) + 6)
-                lineTo(W, deck(W) + 6)
-            },
+            segment(490f, deck(490f) + 6, W, deck(W) + 6),
             1.4f,
             bridge[1].toInt(),
         )
         line(
-            Path().apply {
-                moveTo(490f, deck(490f))
-                lineTo(W, deck(W))
-            },
+            segment(490f, deck(490f), W, deck(W)),
             2.4f,
             mix(bridge[0], dial, 0.35f).toInt(),
         )
@@ -472,15 +434,11 @@ private class London(canvas: Canvas, s: Shades, sun: Sun) : Sketch(canvas, s, su
                 mix(bridge[0], bridge[1], 0.5f).toInt(),
             )
             line(
-                Path().apply {
-                    moveTo(pier, deck(pier))
-                    lineTo(pier, deck(pier) - 13)
-                },
+                segment(pier, deck(pier), pier, deck(pier) - 13),
                 1.3f,
                 bridge[1].toInt(),
             )
-            paint.color = mix(bridge[1], lamplight, s.lamp).toInt()
-            canvas.drawCircle(pier, deck(pier) - 14, 2f, paint)
+            circle(pier, deck(pier) - 14, 2f, mix(bridge[1], lamplight, s.lamp).toInt())
             if (s.lamp > 0) shine(pier, deck(pier) - 14, 13f, lamplight, 0.5f * s.lamp)
         }
     }
@@ -523,10 +481,7 @@ private class London(canvas: Canvas, s: Shades, sun: Sun) : Sketch(canvas, s, su
                 val half =
                     (2 + 9 * depth) * (0.5f + random.nextFloat()) * if (x == TOWER) 1.8f else 1f
                 line(
-                    Path().apply {
-                        moveTo(x - half + sin(y) * 2, y)
-                        lineTo(x + half + sin(y) * 2, y)
-                    },
+                    segment(x - half + sin(y) * 2, y, x + half + sin(y) * 2, y),
                     1.3f + depth * 1.3f,
                     (if (x == TOWER) dial else lamplight).fade(0.42f * s.lamp * (1 - depth)),
                 )
@@ -537,10 +492,7 @@ private class London(canvas: Canvas, s: Shades, sun: Sun) : Sketch(canvas, s, su
             val x = sunX + (random.nextFloat() + random.nextFloat() - 1) * (50 + depth * 260)
             val half = 5 + depth * 26
             line(
-                Path().apply {
-                    moveTo(x - half, y)
-                    lineTo(x + half, y)
-                },
+                segment(x - half, y, x + half, y),
                 1.1f + depth * 2.2f,
                 s.glint.fade(0.34f * (1 - abs(x - sunX) / (60 + depth * 280)) * (1 - depth * 0.6f)),
             )

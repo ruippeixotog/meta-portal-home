@@ -1,8 +1,6 @@
 package net.ruippeixotog.metaportalhome.ui
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -148,25 +146,16 @@ fun LineChart(
         if (onScrub == null) Modifier
         else
             Modifier.pointerInput(scale) {
-                awaitEachGesture {
-                    fun pick(x: Float) {
-                        val near =
-                            solid.minByOrNull { abs(scale.at(it.time) - x / size.width) } ?: return
-                        finger = near
-                        scrub?.invoke(near)
-                    }
-                    val down = awaitFirstDown().also { it.consume() }
-                    pick(down.position.x)
-                    while (true) {
-                        val change =
-                            awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
-                        change.consume()
-                        if (!change.pressed) break
-                        pick(change.position.x)
-                    }
-                    finger = null
-                    scrub?.invoke(null)
+                fun pick(point: Point?) {
+                    finger = point
+                    scrub?.invoke(point)
                 }
+                followFinger(
+                    onDown = { x ->
+                        solid.minByOrNull { abs(scale.at(it.time) - x / size.width) }?.let(::pick)
+                    },
+                    onUp = { pick(null) },
+                )
             }
     Canvas(modifier.then(touch)) {
         if (solid.size < 2) return@Canvas

@@ -3,8 +3,6 @@ package net.ruippeixotog.metaportalhome.ui
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -35,12 +33,16 @@ import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
 import com.google.zxing.qrcode.QRCodeWriter
 import java.time.Instant
+import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import kotlinx.coroutines.CancellationException
 import net.ruippeixotog.metaportalhome.Ears
 import net.ruippeixotog.metaportalhome.Layout
 import net.ruippeixotog.metaportalhome.Settings
 import net.ruippeixotog.metaportalhome.core.*
+import net.ruippeixotog.metaportalhome.core.sources.*
+import net.ruippeixotog.metaportalhome.ui.backgrounds.scene
 
 @Composable
 fun DetailBody(
@@ -151,6 +153,12 @@ private fun RangePills(options: List<Pair<String, Long>>, chosen: Long, onChoose
     }
 
 @Composable
+private fun BigReading(value: String, unit: String) = Row {
+    Words(value, Type.display, modifier = Modifier.alignByBaseline())
+    Words(" $unit", type(28.sp), soft, Modifier.alignByBaseline())
+}
+
+@Composable
 private fun ReadingDetail(d: Detail.Reading) {
     val e = entity(d.source, d.entity)
     var hours by remember { mutableLongStateOf(24L) }
@@ -161,14 +169,7 @@ private fun ReadingDetail(d: Detail.Reading) {
             d.name,
             scrub?.time?.show("EEE d MMM, HH:mm") ?: e?.let { "Changed ${since(it.changed)}" },
         )
-        Row {
-            Words(
-                scrub?.let { amount(it.value) } ?: value,
-                Type.display,
-                modifier = Modifier.alignByBaseline(),
-            )
-            Words(" $unit", type(28.sp), soft, Modifier.alignByBaseline())
-        }
+        BigReading(scrub?.let { amount(it.value) } ?: value, unit)
         if (e?.number != null) {
             val points = rememberHistory(d.source, d.entity, hours)
             Box(Modifier.fillMaxWidth().height(278.dp).padding(top = 20.dp)) {
@@ -209,14 +210,7 @@ private fun SwitchDetail(d: Detail.Switch) {
         }
         if (power != null) {
             val (value, unit) = power.reading()
-            Row {
-                Words(
-                    scrub?.let { amount(it.value) } ?: value,
-                    Type.display,
-                    modifier = Modifier.alignByBaseline(),
-                )
-                Words(" $unit", type(28.sp), soft, Modifier.alignByBaseline())
-            }
+            BigReading(scrub?.let { amount(it.value) } ?: value, unit)
             Words(
                 scrub?.let {
                     "${it.time.clock()}, between ${amount(it.low)} and ${amount(it.high)} $unit"
@@ -479,7 +473,7 @@ private fun RatesDetail(d: Detail.Rates) {
         )
         Row {
             Words(
-                r?.let { String.format(java.util.Locale.UK, "%.2f", it.pence) } ?: "—",
+                r?.let { String.format(Locale.UK, "%.2f", it.pence) } ?: "—",
                 Type.display,
                 r?.let { x -> rateColor(x.pence, rates.map { it.pence }.sorted(), p) } ?: ink,
                 Modifier.alignByBaseline(),
@@ -490,25 +484,12 @@ private fun RatesDetail(d: Detail.Rates) {
             rates,
             chosen,
             Modifier.padding(top = 20.dp).fillMaxWidth().height(270.dp).pointerInput(Unit) {
-                awaitEachGesture {
-                    fun pick(x: Float) {
-                        if (current.isNotEmpty())
-                            chosen =
-                                current[
-                                    (x / size.width * current.size)
-                                        .toInt()
-                                        .coerceIn(0, current.size - 1)]
+                followFinger({ x ->
+                    if (current.isNotEmpty()) {
+                        val i = (x / size.width * current.size).toInt()
+                        chosen = current[i.coerceIn(0, current.size - 1)]
                     }
-                    val down = awaitFirstDown().also { it.consume() }
-                    pick(down.position.x)
-                    while (true) {
-                        val change =
-                            awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
-                        change.consume()
-                        if (!change.pressed) break
-                        pick(change.position.x)
-                    }
-                }
+                })
             },
         )
         RateHours(rates)
@@ -536,7 +517,7 @@ private fun EventDetail(e: CalendarEvent) {
             } else "${e.start.show("EEEE, d MMMM")}, ${e.start.clock()} – ${e.end.clock()}",
         )
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(14.dp).clip(CircleShape).background(Color(e.color)))
+            Dot(e.color, 14.dp)
             Words(e.calendar, Type.body, modifier = Modifier.padding(start = 12.dp))
         }
         Spacer(Modifier.height(16.dp))
@@ -557,7 +538,7 @@ private fun EventDetail(e: CalendarEvent) {
 @Composable
 private fun StockDetail(d: Detail.Stock) {
     val p = LocalPalette.current
-    val board = LocalEngine.current.stocks.getValue(d.source)
+    val board = LocalEngine.current.source<StockBoard>(d.source)
     val live by board.quotes.collectAsState()
     var range by remember { mutableStateOf(StockRange.DAY) }
     var scrub by remember { mutableStateOf<Point?>(null) }
@@ -567,7 +548,7 @@ private fun StockDetail(d: Detail.Stock) {
         failed = false
         try {
             loaded[range] = board.quote(d.ref.symbol, range)
-        } catch (e: kotlinx.coroutines.CancellationException) {
+        } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
             failed = true
@@ -646,15 +627,15 @@ private fun StockDetail(d: Detail.Stock) {
     }
 }
 
-private fun amount2(n: Double) = String.format(java.util.Locale.UK, "%,.2f", n)
+private fun amount2(n: Double) = String.format(Locale.UK, "%,.2f", n)
 
 /** Which calendars one widget shows. */
 @Composable
 private fun CalendarsDetail(d: Detail.Calendars, settings: Settings) {
-    val calendars by
-        LocalEngine.current.calendars.getValue(d.widget.source).calendars.collectAsState()
+    val engine = LocalEngine.current
+    val calendars by engine.source<CalendarSource>(d.widget.source).calendars.collectAsState()
     val picks by settings.calendars.collectAsState()
-    val choice = CalendarChoice(d.widget.calendars, picks[d.key].orEmpty())
+    val choice = engine.calendarChoice(d.widget, picks)
     Column(Modifier.width(620.dp)) {
         Heading("Calendars", "Shown in this widget, on this device")
         Column(Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState())) {
@@ -664,7 +645,7 @@ private fun CalendarsDetail(d: Detail.Calendars, settings: Settings) {
                     Modifier.fillMaxWidth().heightIn(min = 64.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Box(Modifier.size(14.dp).clip(CircleShape).background(Color(c.color)))
+                    Dot(c.color, 14.dp)
                     Words(
                         c.name,
                         Type.title,
@@ -728,61 +709,42 @@ private fun SettingsDetail(settings: Settings, layout: Layout, background: Backg
     val scale by settings.scale.collectAsState()
     val url by settings.layoutUrl.collectAsState()
     val error by layout.error.collectAsState()
-    val loginError by engine.loginError.collectAsState()
+    val loginError by engine.login.error.collectAsState()
     val focus = LocalFocusManager.current
     Column(Modifier.width(760.dp).verticalScroll(rememberScrollState())) {
         Heading("Settings")
-        engine.config.sources.keys.forEach { key ->
+        engine.config.sources.forEach { (key, source) ->
             // Sources without a sign-in have nothing to set.
-            val status = (engine.status(key) ?: return@forEach).collectAsState().value
-            Row(
-                Modifier.fillMaxWidth().heightIn(min = 68.dp),
-                Arrangement.SpaceBetween,
-                Alignment.CenterVertically,
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Words(engine.name(key), Type.title)
-                    Words(
-                        loginError?.takeIf { it.first == key }?.second
-                            ?: if (engine.config.demo) "Sample data"
-                            else
-                                when (status) {
-                                    Status.ONLINE -> "Connected"
-                                    Status.CONNECTING -> "Connecting"
-                                    Status.OFFLINE -> "Can’t be reached, trying again"
-                                    Status.SIGN_IN -> "Not signed in"
-                                },
-                        Type.label,
-                        soft,
-                    )
-                }
+            val status = (engine.sources[key]?.status ?: return@forEach).collectAsState().value
+            val note =
+                loginError?.takeIf { it.first == key }?.second
+                    ?: if (engine.config.demo) "Sample data"
+                    else
+                        when (status) {
+                            Status.ONLINE -> "Connected"
+                            Status.CONNECTING -> "Connecting"
+                            Status.OFFLINE -> "Can’t be reached, trying again"
+                            Status.SIGN_IN -> "Not signed in"
+                        }
+            Setting(source.title, note) {
                 if (!engine.config.demo)
                     Pill(
                         if (status == Status.SIGN_IN) "Sign in" else "Sign out",
                         status == Status.SIGN_IN,
                     ) {
-                        if (status == Status.SIGN_IN) signIn(key) else engine.signOut(key)
+                        if (status == Status.SIGN_IN) signIn(key) else engine.login.signOut(key)
                     }
             }
         }
         val home = LocalHome.current
         val isHome by home.active.collectAsState()
         val blocked by home.blocked.collectAsState()
-        Row(
-            Modifier.fillMaxWidth().heightIn(min = 68.dp),
-            Arrangement.SpaceBetween,
-            Alignment.CenterVertically,
+        Setting(
+            "Home app",
+            if (blocked && !isHome)
+                "Android was told not to ask again. The guide shows how to turn this on over USB"
+            else "Opens when the Portal starts, and in place of its home screen",
         ) {
-            Column(Modifier.weight(1f)) {
-                Words("Home app", Type.title)
-                Words(
-                    if (blocked && !isHome)
-                        "Android was told not to ask again. The guide shows how to turn this on over USB"
-                    else "Opens when the Portal starts, and in place of its home screen",
-                    Type.label,
-                    soft,
-                )
-            }
             Toggle(isHome, "Home app", home::set)
         }
         AssistantSettings(settings)
@@ -897,6 +859,30 @@ private fun Field(
     )
 }
 
+private fun either(words: List<String>) = words.joinToString(" or ") { "“$it”" }
+
+/** One row of the settings, with its [control] at the end. A [long] text can take two lines. */
+@Composable
+private fun Setting(
+    title: String,
+    note: String,
+    long: Boolean = false,
+    control: @Composable () -> Unit,
+) {
+    val lines = if (long) 2 else 1
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 68.dp),
+        Arrangement.SpaceBetween,
+        Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f).padding(end = if (long) 20.dp else 0.dp)) {
+            Words(title, Type.title, lines = lines)
+            Words(note, Type.label, soft, lines = lines)
+        }
+        control()
+    }
+}
+
 @Composable
 private fun AssistantSettings(settings: Settings) {
     val assistant = LocalAssistant.current
@@ -907,56 +893,37 @@ private fun AssistantSettings(settings: Settings) {
     val ears by assistant.hearing.ears.collectAsState()
     val unknown by assistant.hearing.unknown.collectAsState()
     val phrases = engine.config.assistant.wakePhrases
-    val houseFull by engine.houseFull.collectAsState()
+    val houseFull by engine.assistantTools.houseFull.collectAsState()
     val fromLayout = engine.config.assistant.geminiKey.isNotEmpty()
     val open = LocalOpen.current
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = 68.dp),
-        Arrangement.SpaceBetween,
-        Alignment.CenterVertically,
+    Setting(
+        "Voice assistant",
+        when {
+            entered == null && !fromLayout -> "Needs a Gemini key"
+            houseFull == false -> "Works with this dashboard’s devices. See the guide to add more"
+            else -> "Ready. Press the microphone next to the gear to talk"
+        },
+        long = true,
     ) {
-        Column(Modifier.weight(1f).padding(end = 20.dp)) {
-            Words("Voice assistant", Type.title)
-            Words(
-                when {
-                    entered == null && !fromLayout -> "Needs a Gemini key"
-                    houseFull == false ->
-                        "Works with this dashboard’s devices. See the guide to add more"
-                    else -> "Ready. Press the microphone next to the gear to talk"
-                },
-                Type.label,
-                soft,
-                lines = 2,
-            )
-        }
         Pill(if (entered == null) "Enter key" else "Remove key", entered == null && !fromLayout) {
             if (entered == null) open(Detail.GeminiKey) else assistant.key.set("")
         }
     }
     if (entered != null || fromLayout)
-        Row(
-            Modifier.fillMaxWidth().heightIn(min = 68.dp),
-            Arrangement.SpaceBetween,
-            Alignment.CenterVertically,
+        Setting(
+            either(phrases),
+            when {
+                wake && !allowed ->
+                    "The microphone isn’t allowed. Turn this off and on to ask again"
+                wake && ears == Ears.PREPARING -> "Getting ready"
+                wake && unknown.isNotEmpty() ->
+                    "The speech model doesn’t know ${either(unknown)}. Change the phrase in the layout"
+                wake && ears == Ears.FAILED -> "The microphone can’t be used right now"
+                else ->
+                    "Say ${if (phrases.size > 1) "one" else "it"} to start talking, whenever the dashboard is showing"
+            },
+            long = true,
         ) {
-            Column(Modifier.weight(1f).padding(end = 20.dp)) {
-                Words(phrases.joinToString(" or ") { "“$it”" }, Type.title, lines = 2)
-                Words(
-                    when {
-                        wake && !allowed ->
-                            "The microphone isn’t allowed. Turn this off and on to ask again"
-                        wake && ears == Ears.PREPARING -> "Getting ready"
-                        wake && unknown.isNotEmpty() ->
-                            "The speech model doesn’t know ${unknown.joinToString(" or ") { "“$it”" }}. Change the phrase in the layout"
-                        wake && ears == Ears.FAILED -> "The microphone can’t be used right now"
-                        else ->
-                            "Say ${if (phrases.size > 1) "one" else "it"} to start talking, whenever the dashboard is showing"
-                    },
-                    Type.label,
-                    soft,
-                    lines = 2,
-                )
-            }
             Toggle(wake, "Listen for the wake phrase") {
                 settings.setWake(it)
                 if (it && !allowed) assistant.askPermission()

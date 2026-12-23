@@ -15,8 +15,6 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -24,7 +22,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material3.Icon
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -34,7 +31,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -47,14 +43,16 @@ import kotlin.random.Random
 import kotlinx.coroutines.launch
 import net.ruippeixotog.metaportalhome.GeminiKey
 import net.ruippeixotog.metaportalhome.Hearing
-import net.ruippeixotog.metaportalhome.core.Card
-import net.ruippeixotog.metaportalhome.core.Phase
-import net.ruippeixotog.metaportalhome.core.Talk
+import net.ruippeixotog.metaportalhome.core.assistant.Phase
+import net.ruippeixotog.metaportalhome.core.assistant.Talk
+import net.ruippeixotog.metaportalhome.core.assistant.tools.Card
 
 /** The voice assistant's parts that the screen needs. */
 class AssistantControls(val hearing: Hearing, val key: GeminiKey, val askPermission: () -> Unit)
 
 val LocalAssistant = staticCompositionLocalOf<AssistantControls> { error("No assistant") }
+
+private val notice = type(26.sp, 500, 1.3f)
 
 private val hints =
     listOf(
@@ -86,7 +84,7 @@ fun BoxScope.AssistantPanel(talk: Talk?, hearing: Hearing) {
                 .shadow(24.dp, shape)
                 .clip(shape)
                 .background(p.raised)
-                .clickable(remember { MutableInteractionSource() }, null) {}
+                .quietPress()
                 .animateContentSize(tween(200))
                 .padding(28.dp),
             Arrangement.spacedBy(26.dp),
@@ -101,7 +99,7 @@ fun BoxScope.AssistantPanel(talk: Talk?, hearing: Hearing) {
                     shown.phase == Phase.FAILED ->
                         Words(
                             shown.problem.orEmpty(),
-                            type(26.sp, 500, 1.3f),
+                            notice,
                             p.bad,
                             Modifier.padding(top = 6.dp),
                             3,
@@ -111,7 +109,7 @@ fun BoxScope.AssistantPanel(talk: Talk?, hearing: Hearing) {
                         if (shown.question == null)
                             Words(
                                 shown.doing ?: "One moment…",
-                                type(26.sp, 500, 1.3f),
+                                notice,
                                 soft,
                                 Modifier.padding(top = 6.dp),
                             )
@@ -146,16 +144,15 @@ fun BoxScope.AssistantPanel(talk: Talk?, hearing: Hearing) {
                     }
                 if (shown.undone) Words("Undone", Type.body, soft, Modifier.padding(top = 18.dp))
             }
-            Box(
-                Modifier.press(depth = 0.88f, onClick = hearing::stop)
-                    .size(56.dp)
-                    .clip(CircleShape)
-                    .background(p.card)
-                    .semantics { contentDescription = "Stop" },
-                Alignment.Center,
-            ) {
-                Icon(Icons.Rounded.Close, null, Modifier.size(26.dp), p.ink)
-            }
+            IconButton(
+                Icons.Rounded.Close,
+                "Stop",
+                size = 56.dp,
+                iconSize = 26.dp,
+                tint = p.ink,
+                back = p.card,
+                onClick = hearing::stop,
+            )
         }
     }
 }
@@ -244,6 +241,7 @@ private fun Waves(phase: Phase, hearing: Hearing) {
     }
 }
 
+/** Draws what a tool shows next to its spoken answer. */
 @Composable
 private fun CardRow(card: Card, modifier: Modifier) {
     val p = LocalPalette.current
@@ -279,7 +277,7 @@ private fun CardRow(card: Card, modifier: Modifier) {
                 val days = card.events.map { it.start.atZone(zone).toLocalDate() }.distinct().size
                 card.events.take(4).forEach { e ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(12.dp).clip(CircleShape).background(Color(e.color)))
+                        Dot(e.color, 12.dp)
                         val time = if (e.allDay) "All day" else e.start.clock()
                         val started = e.start.atZone(zone).toLocalDate() < LocalDate.now(zone)
                         Words(

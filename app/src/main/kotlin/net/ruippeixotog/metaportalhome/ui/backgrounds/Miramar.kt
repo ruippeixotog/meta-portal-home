@@ -1,4 +1,4 @@
-package net.ruippeixotog.metaportalhome.ui
+package net.ruippeixotog.metaportalhome.ui.backgrounds
 
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -403,10 +403,7 @@ private class Miramar(canvas: Canvas, s: Shades, sun: Sun) : Sketch(canvas, s, s
             post += 0.75f
         }
         line(
-            Path().apply {
-                moveTo(x + 8.3f * m, floor - 0.85f * m)
-                lineTo(x + 14.5f * m, floor + 3.4f * m)
-            },
+            segment(x + 8.3f * m, floor - 0.85f * m, x + 14.5f * m, floor + 3.4f * m),
             1.6f,
             trim.toInt(),
         )

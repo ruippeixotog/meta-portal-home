@@ -37,7 +37,8 @@ The app starts with sample data. The **[user guide](docs/guide.md)** covers writ
 | `private/` | Your own layouts. Ignored by Git |
 
 ```sh
-./gradlew :core:test
+./gradlew :core:test    # run the tests
+./gradlew ktfmtFormat   # format the code; ktfmtCheck only checks it
 ```
 
 ## Other devices

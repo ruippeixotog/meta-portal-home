@@ -18,6 +18,17 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
+import net.ruippeixotog.metaportalhome.core.sources.CalendarChoice
+import net.ruippeixotog.metaportalhome.core.sources.CalendarEvent
+import net.ruippeixotog.metaportalhome.core.sources.CalendarInfo
+import net.ruippeixotog.metaportalhome.core.sources.GoogleCalendar
+import net.ruippeixotog.metaportalhome.core.sources.HomeAssistant
+import net.ruippeixotog.metaportalhome.core.sources.OpenMeteo
+import net.ruippeixotog.metaportalhome.core.sources.Sky
+import net.ruippeixotog.metaportalhome.core.sources.Status
+import net.ruippeixotog.metaportalhome.core.sources.StockRange
+import net.ruippeixotog.metaportalhome.core.sources.WeatherReport
+import net.ruippeixotog.metaportalhome.core.sources.YahooStocks
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response

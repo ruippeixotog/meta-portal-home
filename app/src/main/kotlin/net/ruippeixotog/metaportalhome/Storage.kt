@@ -1,6 +1,7 @@
 package net.ruippeixotog.metaportalhome
 
 import android.content.Context
+import android.content.SharedPreferences
 import android.os.Build
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
@@ -16,6 +17,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.KSerializer
 import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
 import net.ruippeixotog.metaportalhome.core.Background
@@ -124,29 +126,19 @@ class Settings(context: Context) {
      * Calendars shown or hidden for all widgets by earlier versions of the app, by their ID.
      * Widgets start from these.
      */
-    val calendarDefaults =
-        prefs
-            .getString("calendars", null)
-            ?.let { runCatching { json.decodeFromString(picks, it) }.getOrNull() }
-            .orEmpty()
+    val calendarDefaults = read("calendars", picks)
 
     /**
      * Calendars shown or hidden by hand in each widget, by the widget's key and the calendar's ID.
      */
     val calendars =
         MutableStateFlow(
-            prefs
-                .getString("widget_calendars", null)
-                ?.let { runCatching { json.decodeFromString(widgetPicks, it) }.getOrNull() }
-                .orEmpty(),
+            read("widget_calendars", widgetPicks),
         )
 
     fun showCalendar(widget: String, id: String, shown: Boolean) {
         calendars.value += widget to (calendars.value[widget].orEmpty() + (id to shown))
-        prefs
-            .edit()
-            .putString("widget_calendars", json.encodeToString(widgetPicks, calendars.value))
-            .apply()
+        save { putString("widget_calendars", json.encodeToString(widgetPicks, calendars.value)) }
     }
 
     /** Whether the dashboard listens for the wake phrase. */
@@ -154,7 +146,7 @@ class Settings(context: Context) {
 
     fun setWake(value: Boolean) {
         wake.value = value
-        prefs.edit().putBoolean("wake", value).apply()
+        save { putBoolean("wake", value) }
     }
 
     /** The background chosen on this device, or null for the layout's own. */
@@ -186,30 +178,40 @@ class Settings(context: Context) {
 
     fun setFixedSun(value: Sun?) {
         fixedSun.value = value
-        prefs.edit().putString("sun", value?.let { "${it.height},${it.rising}" }).apply()
+        save { putString("sun", value?.let { "${it.height},${it.rising}" }) }
     }
 
     fun setBackground(value: Background) {
         background.value = value
-        prefs.edit().putString("background", value.name).apply()
+        save { putString("background", value.name) }
     }
 
     fun setPlace(value: Place) {
         if (value != place.value) {
             place.value = value
-            prefs.edit().putString("place", "${value.latitude},${value.longitude}").apply()
+            save { putString("place", "${value.latitude},${value.longitude}") }
         }
     }
 
     fun setLayoutUrl(value: String) {
         layoutUrl.value = value.trim()
-        prefs.edit().putString("layout_url", value.trim()).apply()
+        save { putString("layout_url", value.trim()) }
     }
 
     fun setScale(value: Float) {
         scale.value = value
-        prefs.edit().putFloat("scale", value).apply()
+        save { putFloat("scale", value) }
     }
+
+    private fun save(change: SharedPreferences.Editor.() -> Unit) =
+        prefs.edit().apply(change).apply()
+
+    /** Empty when there is nothing under [name], or it can't be read. */
+    private fun <V> read(name: String, format: KSerializer<Map<String, V>>): Map<String, V> =
+        prefs
+            .getString(name, null)
+            ?.let { runCatching { json.decodeFromString(format, it) }.getOrNull() }
+            .orEmpty()
 }
 
 /**

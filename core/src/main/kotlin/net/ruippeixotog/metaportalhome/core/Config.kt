@@ -4,8 +4,13 @@ import com.charleskorn.kaml.PolymorphismStyle
 import com.charleskorn.kaml.Yaml
 import com.charleskorn.kaml.YamlConfiguration
 import com.charleskorn.kaml.YamlException
+import java.time.LocalTime
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import net.ruippeixotog.metaportalhome.core.assistant.WakePhrases
+import net.ruippeixotog.metaportalhome.core.sources.GoogleCalendar
+import net.ruippeixotog.metaportalhome.core.sources.HomeAssistant
+import net.ruippeixotog.metaportalhome.core.sources.OpenMeteo
 
 /**
  * The dashboard as written in YAML. Independent of any device: each backend decides how to draw it.
@@ -20,7 +25,14 @@ data class DashboardConfig(
     val assistant: AssistantConfig = AssistantConfig(),
     val sources: Map<String, SourceConfig> = emptyMap(),
     val pages: List<PageConfig>,
-)
+) {
+    val widgets: List<WidgetConfig>
+        get() = pages.flatMap { it.widgets }
+
+    /** The widgets of one kind that read from a source. */
+    inline fun <reified W : WidgetConfig> widgetsOf(source: String): List<W> =
+        widgets.filterIsInstance<W>().filter { it.source == source }
+}
 
 @Serializable
 enum class ThemeMode {
@@ -62,25 +74,48 @@ data class AssistantConfig(
 
 @Serializable
 sealed interface SourceConfig {
+    /** Tells apart sources of the same kind. */
+    val name: String?
+
+    /** What the screen calls the source. */
+    val title: String
+
     @Serializable
     @SerialName("homeassistant")
-    data class HomeAssistant(val name: String? = null, val url: String) : SourceConfig
+    data class HomeAssistant(override val name: String? = null, val url: String) : SourceConfig {
+        override val title
+            get() = listOfNotNull("Home Assistant", name).joinToString(" - ")
+    }
 
     @Serializable
     @SerialName("google_calendar")
     data class GoogleCalendar(
-        val name: String? = null,
+        override val name: String? = null,
         @SerialName("client_id") val clientId: String = "",
         @SerialName("client_secret") val clientSecret: String = "",
-    ) : SourceConfig
+    ) : SourceConfig {
+        override val title
+            get() = listOfNotNull("Google Calendar", name).joinToString(" - ")
+    }
 
-    @Serializable @SerialName("stocks") data class Stocks(val name: String? = null) : SourceConfig
+    @Serializable
+    @SerialName("stocks")
+    data class Stocks(override val name: String? = null) : SourceConfig {
+        override val title
+            get() = name ?: "Stocks"
+    }
 
     /** Weather forecasts for one place. */
     @Serializable
     @SerialName("open_meteo")
-    data class OpenMeteo(val name: String? = null, val latitude: Double, val longitude: Double) :
-        SourceConfig
+    data class OpenMeteo(
+        override val name: String? = null,
+        val latitude: Double,
+        val longitude: Double,
+    ) : SourceConfig {
+        override val title
+            get() = name ?: "Weather"
+    }
 }
 
 @Serializable
@@ -259,11 +294,7 @@ sealed interface WidgetConfig {
  * identity, as those on different pages can be equal.
  */
 fun DashboardConfig.calendarKey(widget: WidgetConfig.Calendar): String {
-    val alike =
-        pages
-            .flatMap { it.widgets }
-            .filterIsInstance<WidgetConfig.Calendar>()
-            .filter { it.source == widget.source && it.view == widget.view }
+    val alike = widgetsOf<WidgetConfig.Calendar>(widget.source).filter { it.view == widget.view }
     return "${widget.source}/${widget.view.name.lowercase()}/${alike.indexOfFirst { it === widget }}"
 }
 
@@ -302,7 +333,7 @@ object ConfigParser {
         if (config.idle.after < 0) fail("idle.after: must be 0 or more minutes")
         for ((key, time) in
             listOf("night_from" to config.idle.nightFrom, "night_to" to config.idle.nightTo)) {
-            if (runCatching { java.time.LocalTime.parse(time) }.isFailure)
+            if (runCatching { LocalTime.parse(time) }.isFailure)
                 fail("idle.$key: '$time' is not a time such as \"22:30\"")
         }
         if (config.assistant.wakePhrases.isEmpty())

@@ -20,21 +20,24 @@ import kotlin.math.abs
 import kotlin.math.ln
 import kotlin.math.pow
 import kotlin.math.roundToInt
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
 import net.ruippeixotog.metaportalhome.Engine
 import net.ruippeixotog.metaportalhome.HomeApp
 import net.ruippeixotog.metaportalhome.LoginPage
 import net.ruippeixotog.metaportalhome.Settings
-import net.ruippeixotog.metaportalhome.core.CalendarEvent
 import net.ruippeixotog.metaportalhome.core.DeviceCode
-import net.ruippeixotog.metaportalhome.core.Entity
-import net.ruippeixotog.metaportalhome.core.HomeSource
 import net.ruippeixotog.metaportalhome.core.Place
 import net.ruippeixotog.metaportalhome.core.StockRef
-import net.ruippeixotog.metaportalhome.core.WeatherReport
 import net.ruippeixotog.metaportalhome.core.WidgetConfig
 import net.ruippeixotog.metaportalhome.core.arr
 import net.ruippeixotog.metaportalhome.core.num
+import net.ruippeixotog.metaportalhome.core.sources.CalendarEvent
+import net.ruippeixotog.metaportalhome.core.sources.CalendarSource
+import net.ruippeixotog.metaportalhome.core.sources.Entity
+import net.ruippeixotog.metaportalhome.core.sources.HomeSource
+import net.ruippeixotog.metaportalhome.core.sources.WeatherReport
+import net.ruippeixotog.metaportalhome.core.sources.WeatherSource
 import net.ruippeixotog.metaportalhome.core.str
 import net.ruippeixotog.metaportalhome.core.strings
 import net.ruippeixotog.metaportalhome.core.text
@@ -77,14 +80,13 @@ val LocalHome = staticCompositionLocalOf<HomeApp> { error("No home app") }
 val LocalPlace = staticCompositionLocalOf<Place?> { null }
 val LocalOpen = staticCompositionLocalOf<(Detail?) -> Unit> { {} }
 val LocalSignIn = staticCompositionLocalOf<(String) -> Unit> { {} }
-
 val LocalSettings = staticCompositionLocalOf<Settings> { error("No settings") }
 
 /** The events a calendar widget shows, or null until they are first read. */
 @Composable
 fun calendarEvents(widget: WidgetConfig.Calendar): List<CalendarEvent>? {
     val engine = LocalEngine.current
-    val source = engine.calendars.getValue(widget.source)
+    val source = engine.source<CalendarSource>(widget.source)
     val events by source.events.collectAsState()
     val calendars by source.calendars.collectAsState()
     val picks by LocalSettings.current.calendars.collectAsState()
@@ -95,9 +97,9 @@ fun calendarEvents(widget: WidgetConfig.Calendar): List<CalendarEvent>? {
 
 @Composable
 fun weather(source: String): WeatherReport? =
-    LocalEngine.current.weather.getValue(source).report.collectAsState().value
+    LocalEngine.current.source<WeatherSource>(source).report.collectAsState().value
 
-@Composable fun home(source: String): HomeSource = LocalEngine.current.homes.getValue(source)
+@Composable fun home(source: String): HomeSource = LocalEngine.current.source(source)
 
 @Composable
 fun entity(source: String, id: String?): Entity? {
@@ -107,8 +109,7 @@ fun entity(source: String, id: String?): Entity? {
 
 fun Engine.call(source: String, entity: String, service: String, vararg data: Pair<String, Any>) =
     act {
-        homes
-            .getValue(source)
+        source<HomeSource>(source)
             .call(
                 entity.substringBefore('.'),
                 service,
@@ -118,7 +119,7 @@ fun Engine.call(source: String, entity: String, service: String, vararg data: Pa
                         when (v) {
                             is Number -> JsonPrimitive(v)
                             is List<*> ->
-                                kotlinx.serialization.json.JsonArray(
+                                JsonArray(
                                     v.map { JsonPrimitive(it as Number) },
                                 )
                             else -> JsonPrimitive(v.toString())
@@ -134,7 +135,7 @@ fun Engine.call(source: String, entity: String, service: String, vararg data: Pa
 fun Engine.dim(source: String, entity: String, level: Float) =
     actLive("$source/$entity") {
         val percent = (level * 100).roundToInt()
-        val home = homes.getValue(source)
+        val home = source<HomeSource>(source)
         if (percent < 2) home.call("light", "turn_off", entity)
         else
             home.call("light", "turn_on", entity, mapOf("brightness_pct" to JsonPrimitive(percent)))
@@ -143,7 +144,7 @@ fun Engine.dim(source: String, entity: String, level: Float) =
 /** Turns a light on or off, after any change of brightness still on its way. */
 fun Engine.light(source: String, entity: String, on: Boolean) =
     actLive("$source/$entity") {
-        homes.getValue(source).call("light", if (on) "turn_on" else "turn_off", entity)
+        source<HomeSource>(source).call("light", if (on) "turn_on" else "turn_off", entity)
     }
 
 val Entity.brightness: Float
@@ -163,11 +164,8 @@ fun kelvin(k: Double): Color {
     val r = if (t <= 66) 255.0 else 329.7 * (t - 60).pow(-0.1332)
     val g = if (t <= 66) 99.47 * ln(t) - 161.12 else 288.12 * (t - 60).pow(-0.0755)
     val b = if (t >= 66) 255.0 else if (t <= 19) 0.0 else 138.52 * ln(t - 10) - 305.04
-    return Color(
-        (r / 255).coerceIn(0.0, 1.0).toFloat(),
-        (g / 255).coerceIn(0.0, 1.0).toFloat(),
-        (b / 255).coerceIn(0.0, 1.0).toFloat(),
-    )
+    fun part(v: Double) = (v / 255).coerceIn(0.0, 1.0).toFloat()
+    return Color(part(r), part(g), part(b))
 }
 
 /** The colour the bulb gives, or [other] when it only dims. */
@@ -184,10 +182,9 @@ fun Entity.glow(other: Color): Color {
 
 /** A sensor's state as a value and its unit. */
 fun Entity.reading(): Pair<String, String> {
-    val n = number
+    if (!available) return "—" to ""
     if (domain == "binary_sensor") {
         val on = state == "on"
-        if (!available) return "—" to ""
         return when (attributes.str("device_class")) {
             "door",
             "window",
@@ -206,16 +203,15 @@ fun Entity.reading(): Pair<String, String> {
             else -> if (on) "On" else "Off"
         } to ""
     }
-    if (!available) return "—" to ""
-    if (n == null) return state.replaceFirstChar { it.uppercase() } to ""
+    val n = number ?: return state.replaceFirstChar { it.uppercase() } to ""
     return amount(n) to attributes.str("unit_of_measurement").orEmpty()
 }
 
 fun amount(n: Double): String =
     when {
-        abs(n) >= 1000 -> String.format(Locale.UK, "%,.0f", n)
-        abs(n) >= 100 || n == Math.rint(n) -> String.format(Locale.UK, "%.0f", n)
-        else -> String.format(Locale.UK, "%.1f", n)
+        abs(n) >= 1000 -> "%,.0f".format(Locale.UK, n)
+        abs(n) >= 100 || n == Math.rint(n) -> "%.0f".format(Locale.UK, n)
+        else -> "%.1f".format(Locale.UK, n)
     }
 
 fun degrees(n: Double) = "${Math.round(n)}°"
@@ -226,10 +222,10 @@ fun money(n: Double, currency: String): String {
     }
         .getOrDefault(currency)
         .removePrefix("US")
-    return symbol + String.format(Locale.UK, "%,.2f", n)
+    return symbol + "%,.2f".format(Locale.UK, n)
 }
 
-fun percent(n: Double) = (if (n >= 0) "+" else "−") + String.format(Locale.UK, "%.2f%%", abs(n))
+fun percent(n: Double) = (if (n >= 0) "+" else "−") + "%.2f%%".format(Locale.UK, abs(n))
 
 private val clock = DateTimeFormatter.ofPattern("HH:mm")
 

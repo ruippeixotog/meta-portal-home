@@ -15,6 +15,7 @@ import java.io.File
 import java.util.zip.ZipInputStream
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
@@ -29,13 +30,13 @@ import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import net.ruippeixotog.metaportalhome.core.Assistant
 import net.ruippeixotog.metaportalhome.core.AssistantConfig
-import net.ruippeixotog.metaportalhome.core.GeminiLive
-import net.ruippeixotog.metaportalhome.core.SentenceStart
-import net.ruippeixotog.metaportalhome.core.Talk
-import net.ruippeixotog.metaportalhome.core.Tool
-import net.ruippeixotog.metaportalhome.core.WakePhrases
+import net.ruippeixotog.metaportalhome.core.assistant.Assistant
+import net.ruippeixotog.metaportalhome.core.assistant.GeminiLive
+import net.ruippeixotog.metaportalhome.core.assistant.SentenceStart
+import net.ruippeixotog.metaportalhome.core.assistant.Talk
+import net.ruippeixotog.metaportalhome.core.assistant.WakePhrases
+import net.ruippeixotog.metaportalhome.core.assistant.tools.Tool
 import okhttp3.OkHttpClient
 import org.vosk.LibVosk
 import org.vosk.LogLevel
@@ -86,7 +87,7 @@ class Hearing(private val context: Context, private val http: OkHttpClient) {
     private var gemini: Pair<List<String>, GeminiLive>? = null
     @Volatile private var conversation: Job? = null
 
-    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    @OptIn(ExperimentalCoroutinesApi::class)
     val talk = current.flatMapLatest { it?.talk ?: flowOf<Talk?>(null) }
 
     private fun granted() =
@@ -140,8 +141,11 @@ class Hearing(private val context: Context, private val http: OkHttpClient) {
                 val listening = if (wake) listening(phrases) else null
                 try {
                     ears.value =
-                        if (wake && listening == null) Ears.FAILED
-                        else if (wake) Ears.READY else Ears.OFF
+                        when {
+                            !wake -> Ears.OFF
+                            listening == null -> Ears.FAILED
+                            else -> Ears.READY
+                        }
                     if (listening != null) listen(assistant, speaker, listening)
                     else
                         while (true) {

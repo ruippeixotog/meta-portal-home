@@ -1,4 +1,4 @@
-package net.ruippeixotog.metaportalhome.ui
+package net.ruippeixotog.metaportalhome.ui.backgrounds
 
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -123,6 +123,23 @@ abstract class Sketch(val canvas: Canvas, val s: Shades, val sun: Sun) {
         paint.shader = null
     }
 
+    /** The area within some points, given as x and y in turn. */
+    fun shape(vararg points: Float) = trace(points).apply { close() }
+
+    fun segment(fromX: Float, fromY: Float, toX: Float, toY: Float) =
+        trace(floatArrayOf(fromX, fromY, toX, toY))
+
+    private fun trace(points: FloatArray) =
+        Path().apply {
+            moveTo(points[0], points[1])
+            for (i in 2 until points.size step 2) lineTo(points[i], points[i + 1])
+        }
+
+    fun circle(x: Float, y: Float, radius: Float, color: Int) {
+        paint.color = color
+        canvas.drawCircle(x, y, radius, paint)
+    }
+
     fun line(path: Path, width: Float, color: Int) {
         paint.style = Paint.Style.STROKE
         paint.strokeCap = Paint.Cap.ROUND
@@ -240,10 +257,8 @@ abstract class Sketch(val canvas: Canvas, val s: Shades, val sun: Sun) {
         val height = skyline - 9 - (sun.height * 8).toFloat()
         if (!sun.rising && sun.height < 12 && height < horizon + 16) {
             val near = ((12 - sun.height) / 6).toFloat().coerceIn(0f, 1f)
-            paint.color = 0xFFFFE9C0.fade(0.16f * near)
-            canvas.drawCircle(sunX, height, 25f, paint)
-            paint.color = 0xFFFFE3AE.fade(0.95f * near)
-            canvas.drawCircle(sunX, height, 14f, paint)
+            circle(sunX, height, 25f, 0xFFFFE9C0.fade(0.16f * near))
+            circle(sunX, height, 14f, 0xFFFFE3AE.fade(0.95f * near))
         }
         canvas.restore()
     }

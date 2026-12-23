@@ -1,4 +1,4 @@
-package net.ruippeixotog.metaportalhome.core
+package net.ruippeixotog.metaportalhome.core.sources
 
 import java.io.IOException
 import java.time.Instant
@@ -8,7 +8,9 @@ import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -21,29 +23,33 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.add
-import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
+import net.ruippeixotog.metaportalhome.core.AuthException
+import net.ruippeixotog.metaportalhome.core.Point
+import net.ruippeixotog.metaportalhome.core.Session
+import net.ruippeixotog.metaportalhome.core.average
+import net.ruippeixotog.metaportalhome.core.emptyObject
+import net.ruippeixotog.metaportalhome.core.flag
+import net.ruippeixotog.metaportalhome.core.json
+import net.ruippeixotog.metaportalhome.core.num
+import net.ruippeixotog.metaportalhome.core.obj
+import net.ruippeixotog.metaportalhome.core.objects
+import net.ruippeixotog.metaportalhome.core.str
+import net.ruippeixotog.metaportalhome.core.strings
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
 
-enum class Status {
-    CONNECTING,
-    ONLINE,
-    OFFLINE,
-    SIGN_IN,
-}
-
 data class Entity(
     val id: String,
     val state: String,
-    val attributes: JsonObject = JsonObject(emptyMap()),
+    val attributes: JsonObject = emptyObject,
     val changed: Instant = Instant.now(),
 ) {
     val domain
@@ -67,8 +73,8 @@ data class Entity(
 data class Rate(val start: Instant, val end: Instant, val pence: Double)
 
 /** Home Assistant, or something that behaves like it. */
-interface HomeSource {
-    val status: StateFlow<Status>
+interface HomeSource : Source {
+    override val status: StateFlow<Status>
     val states: StateFlow<Map<String, Entity>>
 
     suspend fun call(
@@ -88,8 +94,7 @@ fun parseInstant(text: String): Instant = OffsetDateTime.parse(text).toInstant()
 
 /** The rates in an Octopus Energy day-rates event, whose values are in pounds. */
 fun Entity.rates(): List<Rate> =
-    attributes.arr("rates").mapNotNull { e ->
-        val o = e as? JsonObject ?: return@mapNotNull null
+    attributes.objects("rates").mapNotNull { o ->
         runCatching {
             Rate(
                 parseInstant(o.str("start")!!),
@@ -119,7 +124,7 @@ class HomeAssistant(
     private val events = ConcurrentHashMap<Int, (JsonObject) -> Unit>()
     @Volatile private var socket: WebSocket? = null
 
-    suspend fun run() {
+    override suspend fun run() {
         var wait = 1_000L
         while (true) {
             if (!session.signedIn) {
@@ -131,99 +136,95 @@ class HomeAssistant(
                 connect { wait = 1_000L }
             } catch (_: AuthException) {
                 continue
-            } catch (_: IOException) {} catch (
-                _: kotlinx.coroutines.TimeoutCancellationException,) {}
+            } catch (_: IOException) {} catch (_: TimeoutCancellationException) {}
             status.value = Status.OFFLINE
             delay(wait)
             wait = (wait * 2).coerceAtMost(30_000)
         }
     }
 
-    private suspend fun connect(ready: () -> Unit) =
-        kotlinx.coroutines.coroutineScope {
-            val access = session.access()
-            val inbox = Channel<JsonObject>(Channel.UNLIMITED)
-            val ws =
-                http.newWebSocket(
-                    Request.Builder().url("$base/api/websocket").build(),
-                    object : WebSocketListener() {
-                        override fun onMessage(webSocket: WebSocket, text: String) {
-                            runCatching { json.parseToJsonElement(text) }
-                                .getOrNull()
-                                ?.let {
-                                    // Home Assistant may group messages in an array.
-                                    if (it is JsonArray)
-                                        it.forEach { m -> inbox.trySend(m.jsonObject) }
-                                    else inbox.trySend(it.jsonObject)
-                                }
-                        }
+    private suspend fun connect(ready: () -> Unit) = coroutineScope {
+        val access = session.access()
+        val inbox = Channel<JsonObject>(Channel.UNLIMITED)
+        val ws =
+            http.newWebSocket(
+                Request.Builder().url("$base/api/websocket").build(),
+                object : WebSocketListener() {
+                    override fun onMessage(webSocket: WebSocket, text: String) {
+                        runCatching { json.parseToJsonElement(text) }
+                            .getOrNull()
+                            ?.let {
+                                // Home Assistant may group messages in an array.
+                                if (it is JsonArray) it.forEach { m -> inbox.trySend(m.jsonObject) }
+                                else inbox.trySend(it.jsonObject)
+                            }
+                    }
 
-                        override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
-                            webSocket.close(1000, null)
-                            inbox.close(IOException("closed"))
-                        }
+                    override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
+                        webSocket.close(1000, null)
+                        inbox.close(IOException("closed"))
+                    }
 
-                        override fun onFailure(
-                            webSocket: WebSocket,
-                            t: Throwable,
-                            response: Response?,
-                        ) {
-                            inbox.close(IOException(t))
-                        }
-                    },
+                    override fun onFailure(
+                        webSocket: WebSocket,
+                        t: Throwable,
+                        response: Response?,
+                    ) {
+                        inbox.close(IOException(t))
+                    }
+                },
+            )
+        var setup: Job? = null
+        try {
+            withTimeout(15_000) {
+                inbox.receive()
+                ws.send(
+                    buildJsonObject {
+                        put("type", "auth")
+                        put("access_token", access)
+                    }
+                        .toString(),
                 )
-            var setup: Job? = null
-            try {
-                withTimeout(15_000) {
-                    inbox.receive()
-                    ws.send(
-                        buildJsonObject {
-                            put("type", "auth")
-                            put("access_token", access)
-                        }
-                            .toString(),
-                    )
-                    if (inbox.receive().str("type") != "auth_ok")
-                        throw IOException("Access refused")
-                }
-                socket = ws
-                setup = launch {
-                    subscribe(
-                        buildJsonObject {
-                            put("type", "subscribe_entities")
-                            putJsonArray("entity_ids") { entities.forEach { add(it) } }
-                        },
-                        ::onStates,
-                    )
-                    status.value = Status.ONLINE
-                    ready()
-                }
-                for (message in inbox) {
-                    val id = message.num("id")?.toInt() ?: continue
-                    when (message.str("type")) {
-                        "event" -> message.obj("event")?.let { events[id]?.invoke(it) }
-                        "result" -> {
-                            val waiting = pending.remove(id) ?: continue
-                            if ((message["success"] as? JsonPrimitive)?.booleanOrNull == true)
-                                waiting.complete(message["result"] ?: JsonObject(emptyMap()))
-                            else
-                                waiting.completeExceptionally(
-                                    IOException(
-                                        message.obj("error")?.str("message") ?: "Request refused",
-                                    ),
-                                )
-                        }
+                if (inbox.receive().str("type") != "auth_ok") throw IOException("Access refused")
+            }
+            socket = ws
+            setup = launch {
+                subscribe(
+                    buildJsonObject {
+                        put("type", "subscribe_entities")
+                        putJsonArray("entity_ids") { entities.forEach { add(it) } }
+                    },
+                    ::onStates,
+                )
+                status.value = Status.ONLINE
+                ready()
+            }
+            for (message in inbox) {
+                val id = message.num("id")?.toInt() ?: continue
+                when (message.str("type")) {
+                    "event" -> message.obj("event")?.let { events[id]?.invoke(it) }
+                    "result" -> {
+                        val waiting = pending.remove(id) ?: continue
+                        if (message.flag("success"))
+                            waiting.complete(message["result"] ?: emptyObject)
+                        else
+                            waiting.completeExceptionally(
+                                IOException(
+                                    message.obj("error")?.str("message") ?: "Request refused",
+                                ),
+                            )
                     }
                 }
-            } finally {
-                socket = null
-                ws.cancel()
-                pending.values.forEach { it.completeExceptionally(IOException("Disconnected")) }
-                pending.clear()
-                events.clear()
-                setup?.cancel()
             }
+        } finally {
+            socket = null
+            ws.cancel()
+            pending.values.forEach { it.completeExceptionally(IOException("Disconnected")) }
+            pending.clear()
+            events.clear()
+            setup?.cancel()
         }
+    }
 
     private fun onStates(event: JsonObject) = states.update { old ->
         val next = HashMap(old)
@@ -233,7 +234,7 @@ class HomeAssistant(
                 Entity(
                     id,
                     o.str("s").orEmpty(),
-                    o.obj("a") ?: JsonObject(emptyMap()),
+                    o.obj("a") ?: emptyObject,
                     instant(o.num("lc")),
                 )
         }
@@ -310,8 +311,7 @@ class HomeAssistant(
                 },
             )
         val changes =
-            (result as JsonObject).arr(entity).mapNotNull {
-                val o = it as? JsonObject ?: return@mapNotNull null
+            (result as JsonObject).objects(entity).map { o ->
                 instant(o.num("lu") ?: o.num("lc")) to
                     o.str("s")?.toDoubleOrNull()?.takeIf { v -> v.isFinite() }
             }

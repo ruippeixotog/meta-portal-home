@@ -9,8 +9,8 @@ import kotlin.math.PI
 import kotlin.math.min
 import kotlin.math.sin
 import kotlinx.coroutines.delay
-import net.ruippeixotog.metaportalhome.core.GeminiLive
-import net.ruippeixotog.metaportalhome.core.Voice
+import net.ruippeixotog.metaportalhome.core.assistant.GeminiLive
+import net.ruippeixotog.metaportalhome.core.assistant.Voice
 
 /** Plays the assistant's voice as it arrives. */
 class Speaker : Voice {

@@ -14,7 +14,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
-import androidx.compose.material3.Icon
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -33,8 +32,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -42,10 +39,12 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import kotlin.math.roundToInt
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import net.ruippeixotog.metaportalhome.core.*
+import net.ruippeixotog.metaportalhome.core.sources.*
 
 private val zone
     get() = ZoneId.systemDefault()
@@ -54,7 +53,7 @@ private val zone
 fun Widget(widget: WidgetConfig, modifier: Modifier) {
     val engine = LocalEngine.current
     val key = widget.source
-    val status = key?.let { engine.status(it) }?.collectAsState()?.value
+    val status = key?.let { engine.sources[it]?.status }?.collectAsState()?.value
     if (key != null && status == Status.SIGN_IN) return SignInCard(key, modifier)
     when (widget) {
         is WidgetConfig.Clock -> ClockWidget(modifier)
@@ -75,7 +74,7 @@ fun Widget(widget: WidgetConfig, modifier: Modifier) {
 private fun SignInCard(source: String, modifier: Modifier) {
     val engine = LocalEngine.current
     val signIn = LocalSignIn.current
-    val error by engine.loginError.collectAsState()
+    val error by engine.login.error.collectAsState()
     Card(modifier, { signIn(source) }) {
         Column(
             Modifier.align(Alignment.Center),
@@ -84,7 +83,7 @@ private fun SignInCard(source: String, modifier: Modifier) {
         ) {
             Words("Sign in", Type.title)
             Words(
-                engine.name(source),
+                engine.config.sources.getValue(source).title,
                 Type.label.copy(textAlign = TextAlign.Center),
                 soft,
                 lines = 2,
@@ -320,7 +319,7 @@ fun rememberHistory(source: String, entity: String, hours: Long): List<Point>? {
                     value =
                         runCatching { home.history(entity, hours) }
                             .getOrElse {
-                                if (it is kotlinx.coroutines.CancellationException) throw it
+                                if (it is CancellationException) throw it
                                 value
                             }
                     delay(300_000)
@@ -575,7 +574,7 @@ private fun MediaWidget(w: WidgetConfig.Media, modifier: Modifier) {
         Column(Modifier.align(Alignment.BottomStart)) {
             Words(if (active) title ?: name else name, Type.title)
             Words(
-                if (active) e?.attributes?.str("media_artist") ?: if (title != null) name else "On"
+                if (active) e.attributes.str("media_artist") ?: if (title != null) name else "On"
                 else "Off",
                 Type.body,
                 soft,
@@ -726,17 +725,12 @@ private fun RatesWidget(w: WidgetConfig.EnergyRates, modifier: Modifier) {
 private fun CalendarWidget(w: WidgetConfig.Calendar, modifier: Modifier) {
     val events = calendarEvents(w)
     val now by rememberNow()
-    if (w.view == CalendarView.WEEK)
-        WeekView(w, events, now.toLocalDate(), now.toInstant(), modifier)
-    else
-        ListView(
-            w,
-            events,
-            if (w.view == CalendarView.AGENDA) 7 else 2,
-            now.toLocalDate(),
-            now.toInstant(),
-            modifier,
-        )
+    val today = now.toLocalDate()
+    when (w.view) {
+        CalendarView.WEEK -> WeekView(w, events, today, now.toInstant(), modifier)
+        CalendarView.AGENDA -> ListView(w, events, 7, today, now.toInstant(), modifier)
+        CalendarView.TODAY -> ListView(w, events, 2, today, now.toInstant(), modifier)
+    }
 }
 
 @Composable
@@ -802,14 +796,8 @@ private fun ListView(
 private fun ChooseCalendars(w: WidgetConfig.Calendar, modifier: Modifier = Modifier) {
     val open = LocalOpen.current
     val key = LocalEngine.current.config.calendarKey(w)
-    Box(
-        modifier
-            .press(depth = 0.88f) { open(Detail.Calendars(key, w)) }
-            .size(36.dp)
-            .semantics { contentDescription = "Choose calendars" },
-        Alignment.Center,
-    ) {
-        Icon(Icons.Rounded.Tune, null, Modifier.size(20.dp), soft)
+    IconButton(Icons.Rounded.Tune, "Choose calendars", modifier, 36.dp, 20.dp) {
+        open(Detail.Calendars(key, w))
     }
 }
 
@@ -824,7 +812,7 @@ private fun AllDayRow(e: CalendarEvent) {
             .padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(9.dp).clip(CircleShape).background(Color(e.color)))
+        Dot(e.color, 9.dp)
         Words(e.title, type(17.sp, 500), soft, Modifier.padding(start = 12.dp))
     }
 }
@@ -842,7 +830,7 @@ private fun AllDay(e: CalendarEvent, modifier: Modifier = Modifier) {
             .padding(horizontal = 13.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(8.dp).clip(CircleShape).background(Color(e.color)))
+        Dot(e.color, 8.dp)
         Words(e.title, type(15.sp, 500), soft, Modifier.padding(start = 8.dp))
     }
 }
@@ -943,7 +931,7 @@ private fun WeekView(
 private fun StocksWidget(w: WidgetConfig.Stocks, modifier: Modifier) {
     val open = LocalOpen.current
     val p = LocalPalette.current
-    val quotes by LocalEngine.current.stocks.getValue(w.source).quotes.collectAsState()
+    val quotes by LocalEngine.current.source<StockBoard>(w.source).quotes.collectAsState()
     Card(modifier, padding = 0.dp) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val small = maxHeight < 230.dp

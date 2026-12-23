@@ -1,4 +1,4 @@
-package net.ruippeixotog.metaportalhome.core
+package net.ruippeixotog.metaportalhome.core.sources
 
 import java.io.IOException
 import java.time.Instant
@@ -15,12 +15,18 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.jsonObject
+import net.ruippeixotog.metaportalhome.core.AuthException
+import net.ruippeixotog.metaportalhome.core.Session
+import net.ruippeixotog.metaportalhome.core.arr
+import net.ruippeixotog.metaportalhome.core.flag
+import net.ruippeixotog.metaportalhome.core.get
+import net.ruippeixotog.metaportalhome.core.obj
+import net.ruippeixotog.metaportalhome.core.parseObject
+import net.ruippeixotog.metaportalhome.core.query
+import net.ruippeixotog.metaportalhome.core.str
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
-import okhttp3.Request
 
 data class CalendarEvent(
     val id: String,
@@ -68,8 +74,8 @@ data class CalendarChoice(
     }
 }
 
-interface CalendarSource {
-    val status: StateFlow<Status>
+interface CalendarSource : Source {
+    override val status: StateFlow<Status>
     /**
      * Events from the start of today, for eight days, in order. Null until first read. They cover
      * the calendars of every widget, and repeat a meeting for each calendar it is in, so they are
@@ -98,7 +104,7 @@ class GoogleCalendar(
 
     override val calendars = MutableStateFlow<List<CalendarInfo>>(emptyList())
 
-    suspend fun run() {
+    override suspend fun run() {
         while (true) {
             if (!session.signedIn) {
                 status.value = Status.SIGN_IN
@@ -120,14 +126,13 @@ class GoogleCalendar(
     }
 
     suspend fun read(): List<CalendarEvent> = coroutineScope {
-        val from = LocalDate.now(zone).atStartOfDay(zone).toInstant()
-        val to = LocalDate.now(zone).plusDays(8).atStartOfDay(zone).toInstant()
+        val today = LocalDate.now(zone)
+        val from = today.atStartOfDay(zone).toInstant()
+        val to = today.plusDays(8).atStartOfDay(zone).toInstant()
         val wanted = choices.value
         fun shown(calendar: CalendarInfo) = wanted.any { it.shows(calendar) }
         val all = pages("$api/users/me/calendarList", emptyMap()).map { it to info(it, defaults) }
-        val main =
-            all.firstOrNull { (it.first["primary"] as? JsonPrimitive)?.booleanOrNull == true }
-                ?.second
+        val main = all.firstOrNull { it.first.flag("primary") }?.second
         val birthdays = main?.let {
             CalendarInfo(BIRTHDAYS, "Birthdays", 0xFFF2A0B5, defaults[BIRTHDAYS] ?: it.shown)
         }
@@ -197,20 +202,8 @@ class GoogleCalendar(
     private suspend fun get(url: String, query: Map<String, String>): JsonObject {
         val access = session.access()
         return withContext(Dispatchers.IO) {
-            val full =
-                url.toHttpUrl()
-                    .newBuilder()
-                    .apply { query.forEach { (k, v) -> addQueryParameter(k, v) } }
-                    .build()
-            http
-                .newCall(
-                    Request.Builder().url(full).header("Authorization", "Bearer $access").build(),
-                )
-                .execute()
-                .use {
-                    if (!it.isSuccessful) throw IOException("Calendar returned ${it.code}")
-                    json.parseToJsonElement(it.body!!.string()).jsonObject
-                }
+            val full = url.toHttpUrl().newBuilder().query(*query.toList().toTypedArray()).build()
+            parseObject(http.get(full, "Calendar", "Authorization" to "Bearer $access"))
         }
     }
 
@@ -236,7 +229,7 @@ class GoogleCalendar(
                 id,
                 name(calendar),
                 color(calendar),
-                defaults[id] ?: ((calendar["selected"] as? JsonPrimitive)?.booleanOrNull == true),
+                defaults[id] ?: calendar.flag("selected"),
             )
         }
 
@@ -245,8 +238,7 @@ class GoogleCalendar(
             val guests = o.arr("attendees").map { it.jsonObject }
             if (
                 guests.any {
-                    (it["self"] as? JsonPrimitive)?.booleanOrNull == true &&
-                        it.str("responseStatus") == "declined"
+                    it.flag("self") && it.str("responseStatus") == "declined"
                 }
             )
                 return null
@@ -276,7 +268,7 @@ class GoogleCalendar(
                         ?.ifEmpty { null },
                 guests =
                     guests
-                        .filter { (it["resource"] as? JsonPrimitive)?.booleanOrNull != true }
+                        .filter { !it.flag("resource") }
                         .mapNotNull { it.str("displayName") ?: it.str("email") },
                 meeting = o.str("hangoutLink"),
             )

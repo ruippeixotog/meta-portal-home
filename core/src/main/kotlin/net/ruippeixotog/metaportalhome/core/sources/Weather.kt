@@ -1,4 +1,4 @@
-package net.ruippeixotog.metaportalhome.core
+package net.ruippeixotog.metaportalhome.core.sources
 
 import java.io.IOException
 import java.time.Instant
@@ -13,10 +13,15 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.doubleOrNull
-import kotlinx.serialization.json.jsonObject
+import net.ruippeixotog.metaportalhome.core.Place
+import net.ruippeixotog.metaportalhome.core.arr
+import net.ruippeixotog.metaportalhome.core.get
+import net.ruippeixotog.metaportalhome.core.num
+import net.ruippeixotog.metaportalhome.core.obj
+import net.ruippeixotog.metaportalhome.core.parseObject
+import net.ruippeixotog.metaportalhome.core.query
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
-import okhttp3.Request
 
 enum class Sky(val label: String) {
     CLEAR("Clear"),
@@ -94,7 +99,7 @@ data class WeatherReport(val now: Now, val hours: List<Hour>, val days: List<Day
     )
 }
 
-interface WeatherSource {
+interface WeatherSource : Source {
     /**
      * The weather at the source's place, for the next 25 hours and for seven days from today. Null
      * until first read.
@@ -113,7 +118,7 @@ class OpenMeteo(
 ) : WeatherSource {
     override val report = MutableStateFlow<WeatherReport?>(null)
 
-    suspend fun run() {
+    override suspend fun run() {
         while (true) {
             val read =
                 try {
@@ -135,29 +140,21 @@ class OpenMeteo(
                     .toHttpUrl()
                     .newBuilder()
                     .addPathSegments("v1/forecast")
-                    .addQueryParameter("latitude", place.latitude.toString())
-                    .addQueryParameter("longitude", place.longitude.toString())
-                    .addQueryParameter(
-                        "current",
-                        "temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,weather_code,is_day",
+                    .query(
+                        "latitude" to place.latitude.toString(),
+                        "longitude" to place.longitude.toString(),
+                        "current" to
+                            "temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,weather_code,is_day",
+                        "hourly" to "temperature_2m,precipitation_probability,weather_code,is_day",
+                        "daily" to
+                            "temperature_2m_max,temperature_2m_min,precipitation_probability_max,weather_code",
+                        "timezone" to "auto",
+                        "timeformat" to "unixtime",
+                        "forecast_hours" to "25",
+                        "forecast_days" to "7",
                     )
-                    .addQueryParameter(
-                        "hourly",
-                        "temperature_2m,precipitation_probability,weather_code,is_day",
-                    )
-                    .addQueryParameter(
-                        "daily",
-                        "temperature_2m_max,temperature_2m_min,precipitation_probability_max,weather_code",
-                    )
-                    .addQueryParameter("timezone", "auto")
-                    .addQueryParameter("timeformat", "unixtime")
-                    .addQueryParameter("forecast_hours", "25")
-                    .addQueryParameter("forecast_days", "7")
                     .build()
-            http.newCall(Request.Builder().url(url).build()).execute().use {
-                if (!it.isSuccessful) throw IOException("Weather returned ${it.code}")
-                parse(it.body!!.string())
-            }
+            parse(http.get(url, "Weather"))
         }
 
     companion object {
@@ -165,7 +162,7 @@ class OpenMeteo(
         const val RETRY_MS = 60_000L
 
         fun parse(text: String): WeatherReport {
-            val o = json.parseToJsonElement(text).jsonObject
+            val o = parseObject(text)
             val now = o.obj("current") ?: throw IOException("No weather")
             val offset = o.num("utc_offset_seconds")?.toLong() ?: 0
             return WeatherReport(
