@@ -70,6 +70,18 @@ class SecureTokens(context: Context) : TokenStore {
     }
 }
 
+/** The Gemini key entered on this device, or null. It is encrypted like the tokens. */
+class GeminiKey(private val tokens: TokenStore) {
+    val value = MutableStateFlow(tokens.get(NAME)?.refresh)
+
+    fun set(key: String) {
+        value.value = key.trim().ifEmpty { null }
+        tokens.put(NAME, value.value?.let { Token(it, "", 0) })
+    }
+
+    private companion object { const val NAME = "gemini" }
+}
+
 class Settings(context: Context) {
     private val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
     private val picks = MapSerializer(String.serializer(), Boolean.serializer())
@@ -89,6 +101,10 @@ class Settings(context: Context) {
         calendars.value += widget to (calendars.value[widget].orEmpty() + (id to shown))
         prefs.edit().putString("widget_calendars", json.encodeToString(widgetPicks, calendars.value)).apply()
     }
+
+    /** Whether the dashboard listens for the wake phrase. */
+    val wake = MutableStateFlow(prefs.getBoolean("wake", false))
+    fun setWake(value: Boolean) { wake.value = value; prefs.edit().putBoolean("wake", value).apply() }
 
     /** The background chosen on this device, or null for the layout's own. */
     val background = MutableStateFlow(prefs.getString("background", null)?.let { name -> Background.entries.find { it.name == name } })

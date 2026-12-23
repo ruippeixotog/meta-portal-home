@@ -1,10 +1,33 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import java.net.URI
+import java.security.MessageDigest
 
 plugins {
     id("com.android.application")
     kotlin("android")
     kotlin("plugin.compose")
 }
+
+/** Downloads the speech model that recognises the wake phrase, which is too large for the repository. */
+abstract class SpeechModel : DefaultTask() {
+    @get:Input abstract val url: Property<String>
+    @get:Input abstract val sha256: Property<String>
+    @get:OutputDirectory abstract val folder: DirectoryProperty
+
+    @TaskAction fun download() {
+        val bytes = URI(url.get()).toURL().openStream().use { it.readBytes() }
+        val sum = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+        check(sum == sha256.get()) { "The speech model at ${url.get()} is not the expected file" }
+        folder.get().file(url.get().substringAfterLast('/')).asFile.writeBytes(bytes)
+    }
+}
+
+val speechModel = tasks.register<SpeechModel>("speechModel") {
+    url = "https://alphacephei.com/vosk/models/vosk-model-small-en-us-0.15.zip"
+    sha256 = "30f26242c4eb449f948e42cb302dd7a686cb29a3423a8367f99ff41780942498"
+}
+
+androidComponents.onVariants { it.sources.assets?.addGeneratedSourceDirectory(speechModel, SpeechModel::folder) }
 
 android {
     namespace = "net.ruippeixotog.metaportalhome"
@@ -16,6 +39,7 @@ android {
         targetSdk = 29
         versionCode = 1
         versionName = "0.1"
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
     buildTypes {
         release {
@@ -41,5 +65,7 @@ dependencies {
     implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.activity:activity-compose:1.10.1")
     implementation("com.google.zxing:core:3.5.3")
+    implementation("com.alphacephei:vosk-android:0.3.75") { exclude(group = "net.java.dev.jna") }
+    implementation("net.java.dev.jna:jna:5.18.1@aar")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
 }

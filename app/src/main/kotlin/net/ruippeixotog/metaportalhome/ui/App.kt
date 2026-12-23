@@ -18,6 +18,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.MicOff
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.*
@@ -39,7 +41,10 @@ import net.ruippeixotog.metaportalhome.core.Sun
 import net.ruippeixotog.metaportalhome.core.ThemeMode
 import net.ruippeixotog.metaportalhome.core.WidgetConfig
 import net.ruippeixotog.metaportalhome.core.num
+import net.ruippeixotog.metaportalhome.Ears
 import net.ruippeixotog.metaportalhome.Engine
+import net.ruippeixotog.metaportalhome.GeminiKey
+import net.ruippeixotog.metaportalhome.Hearing
 import net.ruippeixotog.metaportalhome.HomeApp
 import net.ruippeixotog.metaportalhome.Layout
 import net.ruippeixotog.metaportalhome.Settings
@@ -61,7 +66,7 @@ private fun sunFor(theme: ThemeMode, sun: Sun) = when {
 }
 
 @Composable
-fun App(engine: Engine, settings: Settings, layout: Layout, home: HomeApp, browse: (String) -> Unit, dim: (Float?) -> Unit) {
+fun App(engine: Engine, settings: Settings, layout: Layout, home: HomeApp, hearing: Hearing, geminiKey: GeminiKey, askPermission: () -> Unit, browse: (String) -> Unit, dim: (Float?) -> Unit) {
     val now by rememberNow()
     val config = engine.config
     val scale by settings.scale.collectAsState()
@@ -85,7 +90,19 @@ fun App(engine: Engine, settings: Settings, layout: Layout, home: HomeApp, brows
     var touched by remember { mutableIntStateOf(0) }
     var idle by remember { mutableStateOf(false) }
     LaunchedEffect(touched, login, config.idle.after) { if (config.idle.after > 0 && login == null) { delay(config.idle.after * 60_000L); detail = null; idle = true } }
-    LaunchedEffect(idle, night) { dim(if (idle && night) 0.01f else null) }
+    val talk by hearing.talk.collectAsState(null)
+    val talking = talk != null
+    LaunchedEffect(idle, night, talking) { dim(if (!idle || !night) null else if (talking) 0.15f else 0.01f) }
+
+    val entered by geminiKey.value.collectAsState()
+    val key = entered ?: config.assistant.geminiKey.ifEmpty { null }
+    val wake by settings.wake.collectAsState()
+    val allowed by hearing.allowed.collectAsState()
+    val inFront by hearing.inFront.collectAsState()
+    val ears by hearing.ears.collectAsState()
+    LaunchedEffect(engine, key, wake, allowed, inFront) { if (key != null && allowed && inFront) hearing.run(key, config.assistant, wake, engine::assistantTools) }
+    // Devices exposed or renamed in Home Assistant are picked up without a restart.
+    LaunchedEffect(engine, key) { if (key != null) while (true) { engine.refreshAssistant(); delay(10 * 60_000L) } }
 
     val density = LocalDensity.current
     CompositionLocalProvider(
@@ -94,6 +111,7 @@ fun App(engine: Engine, settings: Settings, layout: Layout, home: HomeApp, brows
         LocalSettings provides settings,
         LocalPlace provides place,
         LocalHome provides home,
+        LocalAssistant provides remember(hearing, geminiKey) { AssistantControls(hearing, geminiKey, askPermission) },
         LocalOpen provides { detail = it },
         LocalSignIn provides { key -> engine.signIn(key, browse) },
         LocalDensity provides Density(density.density * scale, density.fontScale),
@@ -123,6 +141,9 @@ fun App(engine: Engine, settings: Settings, layout: Layout, home: HomeApp, brows
                     if (error != null) Words("Layout not updated: $error", Type.label, p.bad, Modifier.align(Alignment.CenterStart).widthIn(max = 360.dp).press { detail = Detail.Settings }, 2)
                     val isHome by home.active.collectAsState()
                     Row(Modifier.align(Alignment.CenterEnd), Arrangement.spacedBy(8.dp)) {
+                        CornerButton(if (ears == Ears.READY) Icons.Rounded.Mic else Icons.Rounded.MicOff, "Talk to the assistant") {
+                            if (key == null) detail = Detail.GeminiKey else if (!allowed) askPermission() else hearing.start()
+                        }
                         if (isHome) CornerButton(Icons.Rounded.Apps, "Meta’s home screen", home::openOriginal)
                         CornerButton(Icons.Rounded.Settings, "Settings") { detail = Detail.Settings }
                     }
@@ -131,6 +152,7 @@ fun App(engine: Engine, settings: Settings, layout: Layout, home: HomeApp, brows
             // Details name sources and entities of one layout, so they go with it.
             key(engine) { Sheet(detail, { if (detail.isSignIn) engine.cancelSignIn(); detail = null }) { DetailBody(it, settings, layout, background, sun) } }
             AnimatedVisibility(idle, enter = fadeIn(tween(900)), exit = fadeOut(tween(250))) { Idle(engine, night) { idle = false } }
+            AssistantPanel(talk, hearing)
         }
     }
 }
@@ -167,7 +189,7 @@ private fun Sheet(detail: Detail?, close: () -> Unit, content: @Composable (Deta
     AnimatedVisibility(detail != null, enter = fadeIn(tween(160)), exit = fadeOut(tween(140))) {
         Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = if (p.dark) 0.62f else 0.42f)).clickable(remember { MutableInteractionSource() }, null, onClick = close),
             // Leaves room for the keyboard.
-            if ((detail ?: last).let { it is Detail.SignInPage || it is Detail.SignInForm }) Alignment.TopCenter else Alignment.Center) {
+            if ((detail ?: last).let { it is Detail.SignInPage || it is Detail.SignInForm || it is Detail.GeminiKey }) Alignment.TopCenter else Alignment.Center) {
             Box(Modifier.animateEnterExit(scaleIn(tween(200), 0.94f), scaleOut(tween(140), 0.96f)).padding(24.dp).clip(RoundedCornerShape(36.dp)).background(p.card)
                 .clickable(remember { MutableInteractionSource() }, null) { }) {
                 Box(Modifier.padding(36.dp)) { (detail ?: last)?.let { key(it) { content(it) } } }

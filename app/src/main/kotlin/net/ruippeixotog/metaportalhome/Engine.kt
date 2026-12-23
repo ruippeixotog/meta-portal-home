@@ -14,6 +14,7 @@ import net.ruippeixotog.metaportalhome.core.GoogleCalendar
 import net.ruippeixotog.metaportalhome.core.HomeAssistant
 import net.ruippeixotog.metaportalhome.core.HomeAssistantLogin
 import net.ruippeixotog.metaportalhome.core.HomeSource
+import net.ruippeixotog.metaportalhome.core.HomeTools
 import net.ruippeixotog.metaportalhome.core.LoginStep
 import net.ruippeixotog.metaportalhome.core.NoNativeLogin
 import net.ruippeixotog.metaportalhome.core.NotADeviceClient
@@ -28,12 +29,18 @@ import net.ruippeixotog.metaportalhome.core.Status
 import net.ruippeixotog.metaportalhome.core.StockRange
 import net.ruippeixotog.metaportalhome.core.StockSource
 import net.ruippeixotog.metaportalhome.core.Token
+import net.ruippeixotog.metaportalhome.core.Tool
 import net.ruippeixotog.metaportalhome.core.TokenStore
 import net.ruippeixotog.metaportalhome.core.WeatherSource
 import net.ruippeixotog.metaportalhome.core.WidgetConfig
 import net.ruippeixotog.metaportalhome.core.YahooStocks
 import net.ruippeixotog.metaportalhome.core.calendarKey
+import net.ruippeixotog.metaportalhome.core.calendarTool
+import net.ruippeixotog.metaportalhome.core.dashboardTools
+import net.ruippeixotog.metaportalhome.core.locationTool
 import net.ruippeixotog.metaportalhome.core.num
+import net.ruippeixotog.metaportalhome.core.stocksTool
+import net.ruippeixotog.metaportalhome.core.weatherTool
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -142,6 +149,41 @@ class Engine(val config: DashboardConfig, private val http: OkHttpClient, privat
     /** What a calendar widget shows, given the [picks] made on this device. */
     fun calendarChoice(widget: WidgetConfig.Calendar, picks: Map<String, Map<String, Boolean>>) =
         CalendarChoice(widget.calendars, picks[config.calendarKey(widget)].orEmpty())
+
+    private val house = config.sources.entries.firstNotNullOfOrNull { (key, source) -> (source as? SourceConfig.HomeAssistant)?.let { key to it } }
+    private val houseTools = house?.takeIf { !config.demo }?.let { (key, source) ->
+        HomeTools(http, source.url, homes.getValue(key), Session(http, services.getValue(key), tokenKey(key), tokens)::access)
+    }
+    @Volatile private var houseKnown: List<Tool>? = null
+
+    /** Whether the assistant has Home Assistant's own tools, or only the dashboard's devices. Null until known, or without a Home Assistant. */
+    val houseFull = MutableStateFlow<Boolean?>(null)
+
+    /** Reads again what the assistant can do in the first Home Assistant. */
+    suspend fun refreshAssistant() {
+        val tools = houseTools ?: return
+        houseKnown = tools.load()
+        houseFull.value = tools.full
+    }
+
+    /** What the assistant can do with this layout's sources. */
+    suspend fun assistantTools(): List<Tool> {
+        if (houseKnown == null || houseFull.value != true) withTimeoutOrNull(2_500) { refreshAssistant() }
+        val widgets = config.pages.flatMap { it.widgets }.filterIsInstance<WidgetConfig.Calendar>()
+        return buildList {
+            house?.let { (key, _) -> addAll(houseKnown ?: dashboardTools(homes.getValue(key))) }
+            if (!config.demo) add(locationTool { settings.place.value })
+            weather.values.firstOrNull()?.let { add(weatherTool(it)) }
+            if (calendars.isNotEmpty()) add(calendarTool {
+                calendars.flatMap { (key, source) ->
+                    val events = source.events.value ?: return@flatMap emptyList()
+                    val choices = widgets.filter { it.source == key }.map { calendarChoice(it, settings.calendars.value) }.ifEmpty { listOf(CalendarChoice()) }
+                    choices.flatMap { it.filter(events, source.calendars.value) }
+                }.distinctBy { it.id }.takeIf { calendars.values.any { it.events.value != null } }
+            })
+            if (stocks.isNotEmpty()) add(stocksTool { stocks.values.flatMap { it.quotes.value.values }.distinctBy { it.symbol } })
+        }
+    }
 
     /** Tokens belong to an address, so that pointing a source elsewhere asks for a new sign-in. */
     private fun tokenKey(key: String) = when (val s = config.sources.getValue(key)) {

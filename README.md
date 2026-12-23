@@ -2,7 +2,7 @@
 
 **This is an unofficial project. It is not affiliated with, endorsed by or supported by Meta.**
 
-A home screen and widget dashboard for the Facebook (Meta) Portal. It brings together Home Assistant, Google Calendar, the weather and stock prices, and its background follows the sun through the day. The layout is a YAML file, and the widgets are native.
+A home screen and widget dashboard for the Facebook (Meta) Portal. It brings together Home Assistant, Google Calendar, the weather and stock prices, and its background follows the sun through the day. An optional voice assistant answers to "Hey Portal". The layout is a YAML file, and the widgets are native.
 
 ![The dashboard with the Miramar background at sunset](docs/images/miramar-sunset.jpg)
 
@@ -30,7 +30,7 @@ The app starts with sample data. The **[user guide](docs/guide.md)** covers writ
 
 | Folder | What it holds |
 | --- | --- |
-| `core/` | The YAML format and its checks, sign-in, and the data sources. Plain Kotlin, without Android |
+| `core/` | The YAML format and its checks, sign-in, the data sources, and the voice assistant's conversations. Plain Kotlin, without Android |
 | `app/` | The Portal app, in Jetpack Compose |
 | `config/` | The sample layout, packaged with the app |
 | `docs/` | The user guide |
@@ -46,4 +46,4 @@ The app starts with sample data. The **[user guide](docs/guide.md)** covers writ
 
 ## Licence
 
-[MIT](LICENSE). The typeface is [Figtree](https://github.com/erikdkennedy/figtree), under the SIL Open Font License, included in `app/src/main/assets/figtree-OFL.txt`.
+[MIT](LICENSE). The typeface is [Figtree](https://github.com/erikdkennedy/figtree), under the SIL Open Font License, included in `app/src/main/assets/figtree-OFL.txt`. The wake phrase is recognised with [Vosk](https://alphacephei.com/vosk/) and its small English model, under the Apache License 2.0. The build downloads both.

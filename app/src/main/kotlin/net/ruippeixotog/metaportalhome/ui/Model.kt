@@ -54,6 +54,7 @@ sealed interface Detail {
     data class Calendars(val key: String, val widget: WidgetConfig.Calendar) : Detail
     data class SignInForm(val name: String) : Detail
     data class SignInPage(val page: LoginPage) : Detail
+    data object GeminiKey : Detail
     data object Settings : Detail
 }
 

@@ -1,0 +1,349 @@
+package net.ruippeixotog.metaportalhome.core
+
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.put
+import okhttp3.OkHttpClient
+import okhttp3.Response
+import okhttp3.WebSocket
+import okhttp3.WebSocketListener
+import okhttp3.mockwebserver.Dispatcher
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.RecordedRequest
+import java.util.concurrent.CopyOnWriteArrayList
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+private fun args(vararg fields: Pair<String, String>) = JsonObject(fields.associate { (k, v) -> k to JsonPrimitive(v) })
+
+class WakePhraseTest {
+    private val phrases = WakePhrases(listOf("Hey Portal", "Oi, Portal!"))
+    private fun heard(vararg words: Pair<String, Double>) = """{"result":[${words.joinToString(",") { """{"word":"${it.first}","conf":${it.second},"start":0,"end":1}""" }}],"text":""}"""
+
+    @Test fun `the phrase wakes only at the start`() {
+        assertNotNull(phrases.end(heard("hey" to 1.0, "portal" to 1.0)))
+        assertNotNull(phrases.end(heard("oi" to 0.9, "portal" to 0.95, "[unk]" to 1.0)))
+        assertNull(phrases.end(heard("[unk]" to 1.0, "hey" to 1.0, "portal" to 1.0)))
+        assertNull(phrases.end(heard("hey" to 0.5, "portal" to 1.0)))
+        assertNull(phrases.end(heard("portal" to 1.0)))
+        assertNull(phrases.end("""{"text":""}"""))
+        assertNull(phrases.end("nonsense"))
+    }
+}
+
+class PhraseConfigTest {
+    private fun read(assistant: String) = ConfigParser.parse("assistant: $assistant\npages:\n  - title: Home\n    widgets:\n      - {type: clock, at: [0, 0], size: [4, 2]}\n").assistant
+
+    @Test fun `phrases come from the layout`() {
+        assertEquals(listOf("Hey Portal"), read("{gemini_key: k}").wakePhrases)
+        val own = WakePhrases(read("{wake_phrases: [Good morning house]}").wakePhrases)
+        assertEquals("""["good morning house","[unk]"]""", own.grammar)
+        assertNotNull(own.end("""{"result":[{"word":"good","conf":1.0},{"word":"morning","conf":0.9},{"word":"house","conf":0.9}]}"""))
+        assertNull(own.end("""{"result":[{"word":"good","conf":1.0},{"word":"morning","conf":0.9}]}"""))
+        assertTrue("two to four" in kotlin.test.assertFailsWith<ConfigException> { read("{wake_phrases: [Portal]}") }.message!!)
+        kotlin.test.assertFailsWith<ConfigException> { read("{wake_phrases: []}") }
+    }
+
+    @Test fun `models come from the layout`() {
+        assertEquals("gemini-4-live" to "gemini-live-1", read("{gemini_key: k}").let { it.model to it.searchModel })
+        assertEquals("a-live" to "b-live", read("{model: a-live, search_model: b-live}").let { it.model to it.searchModel })
+        assertTrue("assistant.model" in kotlin.test.assertFailsWith<ConfigException> { read("{model: ''}") }.message!!)
+    }
+
+    @Test fun `phrases with unknown words are left out`() {
+        val phrases = WakePhrases(listOf("Hey Portal", "Olá Portal"))
+        val known = { word: String -> word != "olá" }
+        assertEquals(listOf("olá"), phrases.unknown(known))
+        assertEquals("""["hey portal","[unk]"]""", phrases.usable(known).grammar)
+    }
+}
+
+class SentenceTest {
+    @Test fun `a sentence starts after two quiet frames`() {
+        fun starts(vararg levels: Int) = SentenceStart().let { s -> levels.map { s.hear(it.toDouble()) } }
+        assertEquals(listOf(false, false, true, false, false, false), starts(3, 3, 900, 900, 3, 900))
+        assertEquals(listOf(false, false, false, false, true), starts(5_000, 5_000, 90, 90, 4_000))
+    }
+
+    @Test fun `the wake phrase is left out of the question`() {
+        val phrases = WakePhrases(listOf("Hey Portal", "Oi Portal"))
+        assertEquals("What is the weather?", phrases.without("A portal. What is the weather?"))
+        assertEquals("Que horas são?", phrases.without("Oi, Portal, que horas são?"))
+        assertEquals("", phrases.without("Hey Portal."))
+        assertEquals("What is the school portal?", phrases.without("What is the school portal?"))
+        assertEquals("¿Qué hora es?", phrases.without("Hey Portal, ¿qué hora es?").replace("¿qué", "¿Qué"))
+    }
+}
+
+class AfterPhraseTest {
+    @Test fun `only what follows the phrase is kept`() {
+        assertEquals(1.25, WakePhrases(listOf("Hey Portal")).end("""{"result":[{"word":"hey","conf":1.0,"end":0.7},{"word":"portal","conf":1.0,"end":1.25},{"word":"[unk]","conf":1.0,"end":2.0}]}"""))
+        val frames = listOf(byteArrayOf(1, 2), byteArrayOf(3, 4), byteArrayOf(5, 6))
+        assertEquals(listOf<Byte>(4, 5, 6), WakePhrases.last(frames, 3).flatMap { it.toList() })
+        assertEquals(6, WakePhrases.last(frames, 99).sumOf { it.size })
+        assertTrue(WakePhrases.last(frames, 0).isEmpty())
+    }
+}
+
+class LocationTest {
+    @Test fun `the home's coordinates are given once known`() = runBlocking {
+        val known = locationTool { Place(41.15, -8.61) }.run(args()) { false }.answer.jsonObject
+        assertEquals(listOf("41.15", "-8.61"), listOf(known.str("latitude"), known.str("longitude")))
+        assertTrue("error" in locationTool { null }.run(args()) { false }.answer.jsonObject)
+    }
+}
+
+class HomeRiskTest {
+    private val domains = mapOf("front door" to "lock", "lamp" to "light", "garage" to "cover")
+
+    @Test fun `only what is known to be harmless skips approval`() {
+        assertFalse(HomeRisk.asks("HassTurnOn", args("name" to "Lamp"), domains))
+        assertFalse(HomeRisk.asks("HassLightSet", args("name" to "Lamp"), domains))
+        assertFalse(HomeRisk.asks("HassListAddItem", args("item" to "Milk"), domains))
+        assertFalse(HomeRisk.asks("HassTurnOff", args("area" to "Kitchen", "domain" to "light"), domains))
+        assertTrue(HomeRisk.asks("HassTurnOff", args("name" to "Front door"), domains))
+        assertTrue(HomeRisk.asks("HassTurnOn", args("name" to "Garage"), domains))
+        assertTrue(HomeRisk.asks("HassTurnOn", args("name" to "Something new"), domains))
+        assertTrue(HomeRisk.asks("HassTurnOn", args("area" to "Hall"), domains))
+        assertTrue(HomeRisk.asks("my_script", args(), domains))
+    }
+
+    @Test fun `questions say what will happen`() {
+        assertEquals("Unlock Front door?", HomeRisk.question("HassTurnOff", args("name" to "Front door"), domains))
+        assertEquals("Open Garage?", HomeRisk.question("HassTurnOn", args("name" to "Garage"), domains))
+    }
+
+    @Test fun `device kinds are read from the live context`() {
+        val context = """{"success":true,"result":"Live Context: An overview\n- names: Front Door, Main lock\n  domain: lock\n  state: locked\n- names: 'Lamp'\n  domain: light\n"}"""
+        val found = HomeTools.domainsIn(context)
+        assertEquals("lock", found["front door"]); assertEquals("lock", found["main lock"]); assertEquals("light", found["lamp"])
+    }
+}
+
+class HomeToolsTest {
+    private class Home : HomeSource by DemoHome(ConfigParser.parse(java.io.File("../config/demo.yaml").readText()))
+
+    private fun <T> withServer(respond: (JsonObject) -> MockResponse, block: suspend (HomeTools) -> T): T {
+        val server = MockWebServer()
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                assertEquals("/api/mcp/assist", request.path); assertEquals("Bearer t", request.getHeader("Authorization"))
+                return respond(json.parseToJsonElement(request.body.readUtf8()).jsonObject)
+            }
+        }
+        server.start()
+        return try { runBlocking { block(HomeTools(OkHttpClient(), server.url("/").toString(), Home()) { "t" }) } } finally { server.shutdown() }
+    }
+
+    @Test fun `actions that need approval are not sent without it`() {
+        val sent = CopyOnWriteArrayList<String>()
+        withServer({ body ->
+            MockResponse().setBody(if (body.str("method") == "tools/list") """{"jsonrpc":"2.0","id":1,"result":{"tools":[{"name":"HassTurnOff","description":"Off","inputSchema":{"type":"object","properties":{"name":{"type":"string","title":"x"}}}}]}}"""
+            else { sent += body.obj("params")!!.obj("arguments").toString(); """{"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":"ok"}],"isError":false}}""" })
+        }) { home ->
+            val tool = home.load().single()
+            assertTrue(home.full)
+            assertNull(tool.parameters!!.obj("properties")!!.obj("name")!!["title"])
+            var question = ""
+            tool.run(args("name" to "Front door")) { question = it; false }.answer.jsonObject.let { assertTrue("error" in it) }
+            assertEquals("Turn off Front door?", question)
+            assertTrue(sent.isEmpty())
+            assertEquals("ok", tool.run(args("name" to "Front door")) { true }.answer.jsonObject.str("result"))
+            assertEquals(1, sent.size)
+        }
+    }
+
+    @Test fun `the dashboard's devices stand in for a missing server`() = withServer({ MockResponse().setResponseCode(404) }) { home ->
+        val tools = home.load()
+        assertFalse(home.full)
+        assertEquals(listOf("get_home_state", "control_device"), tools.map { it.name })
+        val light = Home().states.value.values.first { it.domain == "light" }
+        val on = tools[1].run(args("entity" to light.id, "action" to if (light.isOn) "turn_off" else "turn_on")) { false }
+        assertEquals("done", on.answer.jsonObject.str("result"))
+        assertNotNull(on.undo)
+        assertTrue("error" in tools[1].run(args("entity" to "lock.none", "action" to "turn_on")) { true }.answer.jsonObject)
+    }
+}
+
+class GeminiLiveTest {
+    @Test fun `messages are read in order`() {
+        val events = GeminiLive.parse("""{"serverContent":{"modelTurn":{"parts":[{"inlineData":{"mimeType":"audio/pcm","data":"AQI="}}]},"outputTranscription":{"text":"Olá"},"turnComplete":true}}""")
+        assertEquals(LiveEvent.Said("Olá"), events[0])
+        assertEquals(listOf<Byte>(1, 2), (events[1] as LiveEvent.Sound).pcm.toList())
+        assertEquals(LiveEvent.TurnDone, events[2])
+        assertEquals(listOf<LiveEvent>(LiveEvent.Call("1", "x", args("a" to "b"))), GeminiLive.parse("""{"toolCall":{"functionCalls":[{"id":"1","name":"x","args":{"a":"b"}}]}}"""))
+        assertEquals(listOf<LiveEvent>(LiveEvent.CallCancelled("1")), GeminiLive.parse("""{"toolCallCancellation":{"ids":["1"]}}"""))
+        assertTrue(GeminiLive.parse("nonsense").isEmpty())
+    }
+
+    /** Answers each connection's setup, by its model and whether it searches. A refusal is a close with a reason. */
+    private fun withServer(respond: (WebSocket, model: String, search: Boolean) -> Unit, onText: (WebSocket, String) -> Unit = { _, _ -> }, block: suspend (GeminiLive, MockWebServer) -> Unit) = runBlocking {
+        val server = MockWebServer()
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest) = MockResponse().withWebSocketUpgrade(object : WebSocketListener() {
+                override fun onClosing(webSocket: WebSocket, code: Int, reason: String) { webSocket.close(1000, null) }
+                override fun onMessage(webSocket: WebSocket, text: String) {
+                    val message = json.parseToJsonElement(text).jsonObject
+                    message.obj("setup")?.let { setup -> respond(webSocket, setup.str("model")!!, "googleSearch" in setup["tools"].toString()) }
+                    message.obj("realtimeInput")?.str("text")?.let { onText(webSocket, it) }
+                }
+            })
+        }
+        server.start()
+        try { withTimeout(10_000) { block(GeminiLive(OkHttpClient(), "k", "talker", "searcher", server.url("/").toString()), server) } } finally { server.shutdown() }
+    }
+
+    private val quota = "You exceeded your current quota, please check your plan"
+
+    @Test fun `a refused key is explained, and kept out of the address`() = withServer({ s, _, _ -> s.close(1007, "API key not valid. Please pass a valid API key.") }) { gemini, server ->
+        assertTrue("key" in kotlin.test.assertFailsWith<LiveProblem> { gemini.open("Be brief", listOf(endTool)) }.message!!)
+        val request = server.takeRequest()
+        assertEquals("k", request.getHeader("x-goog-api-key"))
+        assertFalse("key" in request.path!!)
+        assertEquals(1, server.requestCount)
+    }
+
+    @Test fun `without free search, web questions go to another model`() = withServer({ s, model, search ->
+        if (search && model == "models/talker") s.close(1011, quota) else s.send("""{"setupComplete":{}}""")
+    }, { s, text -> s.send("""{"serverContent":{"outputTranscription":{"text":"$text Yes."},"turnComplete":true}}""") }) { gemini, server ->
+        gemini.open("Be brief", emptyList()).also { assertEquals(listOf("search_web"), it.tools.map { t -> t.name }) }.close()
+        assertEquals(2, server.requestCount)
+        gemini.open("Be brief", emptyList()).close()
+        assertEquals(3, server.requestCount)
+        assertEquals("Open? Yes.", gemini.searchTool.run(args("question" to "Open?")) { false }.answer.jsonObject.str("result"))
+    }
+
+    @Test fun `a model that can't search still talks`() = withServer({ s, _, search -> if (search) s.close(1007, "Tool is not supported for this model.") else s.send("""{"setupComplete":{}}""") }) { gemini, _ ->
+        gemini.open("Be brief", emptyList()).also { assertEquals(listOf("search_web"), it.tools.map { t -> t.name }) }.close()
+    }
+
+    @Test fun `an unknown model is explained`() = withServer({ s, _, _ -> s.close(1008, "models/talker is not found for API version v1beta, or is not supported for bidiGenerateContent.") }) { gemini, server ->
+        assertTrue("model" in kotlin.test.assertFailsWith<LiveProblem> { gemini.open("Be brief", emptyList()) }.message!!)
+        assertEquals(1, server.requestCount)
+    }
+
+    @Test fun `used up searches are told to the assistant`() = withServer({ s, _, search -> if (search) s.close(1011, quota) else s.send("""{"setupComplete":{}}""") }) { gemini, _ ->
+        gemini.open("Be brief", emptyList()).close()
+        assertTrue("used up for today" in gemini.searchTool.run(args("question" to "Open?")) { false }.answer.jsonObject.str("error")!!)
+    }
+
+    @Test fun `a used up limit is explained`() = withServer({ s, _, _ -> s.close(1011, quota) }) { gemini, _ ->
+        assertTrue("limit" in kotlin.test.assertFailsWith<LiveProblem> { gemini.open("Be brief", emptyList()) }.message!!)
+    }
+}
+
+class ConversationTest {
+    private class FakeSession : LiveSession {
+        override val events = Channel<LiveEvent>(Channel.UNLIMITED)
+        override var tools = emptyList<Tool>()
+        val answers = Channel<JsonElement>(Channel.UNLIMITED)
+        val heard = CopyOnWriteArrayList<ByteArray>()
+        var closed = false
+        override fun hear(pcm: ByteArray) { heard += pcm }
+        override fun answer(call: LiveEvent.Call, result: JsonElement) { answers.trySend(result) }
+        override fun close() { closed = true }
+        fun say(vararg e: LiveEvent) = e.forEach { events.trySend(it) }
+    }
+
+    private class FakeVoice : Voice {
+        val played = MutableStateFlow(0)
+        val stops = MutableStateFlow(0)
+        override fun play(pcm: ByteArray) { played.value++ }
+        override fun stop() { stops.value++ }
+        override suspend fun finish() {}
+    }
+
+    private val quick = Patience(connect = 500, speech = 600, followUp = 600, sentence = 3_000, answer = 1_000, approval = 600, problem = 50, pause = 200)
+
+    private fun run(tools: List<Tool> = emptyList(), added: List<Tool> = emptyList(), block: suspend (Assistant, FakeSession, FakeVoice, Channel<ByteArray>) -> Unit) = runBlocking(Dispatchers.Default) {
+        val session = FakeSession().also { it.tools = added }; val voice = FakeVoice(); val microphone = Channel<ByteArray>(Channel.UNLIMITED)
+        val assistant = Assistant(voice, { tools }, patience = quick) { _, _ -> session }
+        val talk = launch { assistant.converse(microphone) }
+        withTimeout(8_000) { block(assistant, session, voice, microphone); talk.join() }
+        assertTrue(session.closed)
+        assertNull(assistant.talk.value)
+    }
+
+    private suspend fun Assistant.until(test: (Talk?) -> Boolean) = withTimeout(3_000) { talk.first(test) }
+
+    @Test fun `what was said before the connection is sent, and the answer is shown and heard`() = run { a, s, v, mic ->
+        mic.send(ByteArray(4))
+        s.say(LiveEvent.Ready, LiveEvent.Heard("Que horas"), LiveEvent.Heard(" são?"))
+        assertEquals("Que horas são?", a.until { it?.phase == Phase.THINKING }!!.heard)
+        s.say(LiveEvent.Said("São "), LiveEvent.Sound(ByteArray(2)), LiveEvent.Said("dez."), LiveEvent.TurnDone)
+        assertEquals("São dez.", a.until { it?.said == "São dez." && it.phase == Phase.LISTENING }!!.said)
+        assertEquals(1, v.played.value)
+        assertEquals(1, s.heard.size)
+        s.say(LiveEvent.Heard("E amanhã?"))
+        assertEquals("", a.until { it?.heard == "E amanhã?" }!!.said)
+        s.say(LiveEvent.Sound(ByteArray(2)), LiveEvent.TurnDone)
+    }
+
+    @Test fun `tools the session adds can be used`() = run(added = listOf(Tool("search_web", "") { _, _ -> ToolResult(JsonPrimitive("found")) })) { _, s, _, _ ->
+        s.say(LiveEvent.Heard("News?"), LiveEvent.Call("1", "search_web", args()))
+        assertEquals(JsonPrimitive("found"), s.answers.receive())
+    }
+
+    @Test fun `speaking over an answer silences it`() = run { a, s, v, _ ->
+        s.say(LiveEvent.Ready, LiveEvent.Heard("Hi"), LiveEvent.Sound(ByteArray(2)))
+        a.until { it?.phase == Phase.SPEAKING }
+        s.say(LiveEvent.Interrupted, LiveEvent.Sound(ByteArray(2)))
+        a.until { it?.phase == Phase.LISTENING }
+        assertEquals(1, v.played.value); assertTrue(v.stops.value > 0)
+    }
+
+    @Test fun `speech keeps it listening, and short noises do not`() {
+        fun pcm(level: Int) = ByteArray(3_200) { if (it % 2 == 0) level.toByte() else (level shr 8).toByte() }
+        suspend fun lasts(session: FakeSession, microphone: Channel<ByteArray>, assistant: Assistant, level: (Int) -> Int): Boolean {
+            session.say(LiveEvent.Ready)
+            for (i in 0 until 24) { microphone.send(pcm(level(i))); kotlinx.coroutines.delay(50) }
+            return assistant.talk.value != null
+        }
+        run { a, s, _, mic -> assertTrue(lasts(s, mic, a) { 2_000 }) }
+        run { a, s, _, mic -> assertFalse(lasts(s, mic, a) { if (it % 6 == 0) 2_000 else 3 }) }
+    }
+
+    @Test fun `silence and goodbyes end it, and problems are shown`() {
+        run { _, s, _, _ -> s.say(LiveEvent.Ready) }
+        run { _, s, _, _ -> s.say(LiveEvent.Ready, LiveEvent.Heard("Thanks"), LiveEvent.Call("1", "end_conversation", args())) }
+        run { a, s, _, _ -> s.say(LiveEvent.Closed("No key")); assertEquals("No key", a.until { it?.phase == Phase.FAILED }!!.problem) }
+        run { a, s, _, _ -> s.say(LiveEvent.Ready, LiveEvent.Heard("Hello?")); assertNotNull(a.until { it?.phase == Phase.FAILED }!!.problem) }
+    }
+
+    @Test fun `a risky action waits for a touch, and can be undone`() {
+        var ran = 0; var undone = 0
+        val open = Tool("open", "Opens") { _, ask -> if (ask.allowed("Open?")) { ran++; ToolResult(buildJsonObject { put("result", "done") }, undo = { undone++ }) } else failure("No") }
+        run(listOf(open)) { a, s, _, _ ->
+            s.say(LiveEvent.Ready, LiveEvent.Heard("Open"), LiveEvent.Call("1", "open", args()))
+            a.until { it?.question == "Open?" }
+            a.approve(true)
+            assertEquals("done", s.answers.receive().jsonObject.str("result"))
+            a.until { it?.undo != null }
+            a.undo()
+            assertTrue(a.talk.value!!.undone)
+        }
+        assertEquals(1, ran); assertEquals(1, undone)
+        run(listOf(open)) { a, s, _, _ ->
+            s.say(LiveEvent.Ready, LiveEvent.Call("1", "open", args()))
+            a.until { it?.question != null }
+            assertTrue("error" in s.answers.receive().jsonObject)
+        }
+        assertEquals(1, ran)
+    }
+}

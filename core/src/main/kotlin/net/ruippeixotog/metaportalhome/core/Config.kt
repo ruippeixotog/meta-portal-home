@@ -15,6 +15,7 @@ data class DashboardConfig(
     val idle: IdleConfig = IdleConfig(),
     /** Shows sample data for every source, without connecting to anything. */
     val demo: Boolean = false,
+    val assistant: AssistantConfig = AssistantConfig(),
     val sources: Map<String, SourceConfig> = emptyMap(),
     val pages: List<PageConfig>,
 )
@@ -39,6 +40,18 @@ data class IdleConfig(
     val after: Int = 5,
     @SerialName("night_from") val nightFrom: String = "22:30",
     @SerialName("night_to") val nightTo: String = "07:00",
+)
+
+/**
+ * The voice assistant. A key entered on the device wins over [geminiKey]. Any of [wakePhrases] starts a conversation. [searchModel] answers web questions when
+ * the key doesn't let [model] search. Both must be models of the Gemini Live API.
+ */
+@Serializable
+data class AssistantConfig(
+    @SerialName("gemini_key") val geminiKey: String = "",
+    @SerialName("wake_phrases") val wakePhrases: List<String> = listOf("Hey Portal"),
+    val model: String = "gemini-4-live",
+    @SerialName("search_model") val searchModel: String = "gemini-live-1",
 )
 
 @Serializable
@@ -216,6 +229,13 @@ object ConfigParser {
         if (config.idle.after < 0) fail("idle.after: must be 0 or more minutes")
         for ((key, time) in listOf("night_from" to config.idle.nightFrom, "night_to" to config.idle.nightTo)) {
             if (runCatching { java.time.LocalTime.parse(time) }.isFailure) fail("idle.$key: '$time' is not a time such as \"22:30\"")
+        }
+        if (config.assistant.wakePhrases.isEmpty()) fail("assistant.wake_phrases: at least one phrase is needed")
+        for ((key, model) in listOf("model" to config.assistant.model, "search_model" to config.assistant.searchModel)) {
+            if (!model.matches(Regex("[\\w.-]+"))) fail("assistant.$key: '$model' is not a model's name, such as gemini-4-live")
+        }
+        for (phrase in config.assistant.wakePhrases) {
+            if (WakePhrases.words(phrase).size !in 2..4) fail("assistant.wake_phrases: '$phrase' must have two to four words, as a single word is too easily heard by mistake")
         }
         for ((key, source) in config.sources) {
             if (source is SourceConfig.HomeAssistant && !source.url.matches(Regex("https?://[^/\\s]+/?")))

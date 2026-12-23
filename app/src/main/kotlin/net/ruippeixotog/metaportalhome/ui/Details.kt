@@ -35,6 +35,7 @@ import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
 import com.google.zxing.qrcode.QRCodeWriter
 import net.ruippeixotog.metaportalhome.core.*
+import net.ruippeixotog.metaportalhome.Ears
 import net.ruippeixotog.metaportalhome.Layout
 import net.ruippeixotog.metaportalhome.Settings
 import java.time.Instant
@@ -56,6 +57,7 @@ fun DetailBody(detail: Detail, settings: Settings, layout: Layout, background: B
     is Detail.Calendars -> CalendarsDetail(detail, settings)
     is Detail.SignInForm -> SignInFormDetail(detail.name)
     is Detail.SignInPage -> SignInPageDetail(detail.page)
+    Detail.GeminiKey -> GeminiKeyDetail()
     Detail.Settings -> SettingsDetail(settings, layout, background, sun)
 }
 
@@ -448,6 +450,7 @@ private fun SettingsDetail(settings: Settings, layout: Layout, background: Backg
             }
             Toggle(isHome, "Home app", home::set)
         }
+        AssistantSettings(settings)
         Words("Size", Type.title, modifier = Modifier.padding(top = 18.dp, bottom = 10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             listOf("Small" to 0.9f, "Standard" to 1f, "Large" to 1.12f, "Larger" to 1.25f).forEach { (name, value) -> Pill(name, abs(scale - value) < 0.01f) { settings.setScale(value) } }
@@ -479,9 +482,67 @@ private fun SettingsDetail(settings: Settings, layout: Layout, background: Backg
         Words("Layout address", Type.title, modifier = Modifier.padding(top = 26.dp))
         Words("Leave empty to use the file sent over USB", Type.label, soft, Modifier.padding(bottom = 10.dp))
         var text by remember { mutableStateOf(url) }
-        BasicTextField(text, { text = it }, Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(p.raised).padding(20.dp), textStyle = Type.body.copy(color = p.ink), singleLine = true,
-            cursorBrush = SolidColor(p.amber), keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done),
-            keyboardActions = KeyboardActions(onDone = { settings.setLayoutUrl(text); focus.clearFocus() }))
+        Field(text, { text = it }, KeyboardType.Uri) { settings.setLayoutUrl(text); focus.clearFocus() }
         error?.let { Words(it, Type.body, p.bad, Modifier.padding(top = 12.dp), 4) }
+    }
+}
+
+/** A line of text to type, finished with the keyboard's Done. */
+@Composable
+private fun Field(text: String, onChange: (String) -> Unit, type: KeyboardType, modifier: Modifier = Modifier, onDone: () -> Unit) {
+    val p = LocalPalette.current
+    BasicTextField(text, onChange, modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(p.raised).padding(20.dp), textStyle = Type.body.copy(color = p.ink), singleLine = true,
+        cursorBrush = SolidColor(p.amber), keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = type, imeAction = ImeAction.Done),
+        keyboardActions = KeyboardActions(onDone = { onDone() }))
+}
+
+@Composable
+private fun AssistantSettings(settings: Settings) {
+    val assistant = LocalAssistant.current
+    val engine = LocalEngine.current
+    val entered by assistant.key.value.collectAsState()
+    val wake by settings.wake.collectAsState()
+    val allowed by assistant.hearing.allowed.collectAsState()
+    val ears by assistant.hearing.ears.collectAsState()
+    val unknown by assistant.hearing.unknown.collectAsState()
+    val phrases = engine.config.assistant.wakePhrases
+    val houseFull by engine.houseFull.collectAsState()
+    val fromLayout = engine.config.assistant.geminiKey.isNotEmpty()
+    val open = LocalOpen.current
+    Row(Modifier.fillMaxWidth().heightIn(min = 68.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+        Column(Modifier.weight(1f).padding(end = 20.dp)) {
+            Words("Voice assistant", Type.title)
+            Words(when {
+                entered == null && !fromLayout -> "Needs a Gemini key"
+                houseFull == false -> "Works with this dashboard’s devices. See the guide to add more"
+                else -> "Ready. Press the microphone next to the gear to talk"
+            }, Type.label, soft, lines = 2)
+        }
+        Pill(if (entered == null) "Enter key" else "Remove key", entered == null && !fromLayout) { if (entered == null) open(Detail.GeminiKey) else assistant.key.set("") }
+    }
+    if (entered != null || fromLayout) Row(Modifier.fillMaxWidth().heightIn(min = 68.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+        Column(Modifier.weight(1f).padding(end = 20.dp)) {
+            Words(phrases.joinToString(" or ") { "“$it”" }, Type.title, lines = 2)
+            Words(when {
+                wake && !allowed -> "The microphone isn’t allowed. Turn this off and on to ask again"
+                wake && ears == Ears.PREPARING -> "Getting ready"
+                wake && unknown.isNotEmpty() -> "The speech model doesn’t know ${unknown.joinToString(" or ") { "“$it”" }}. Change the phrase in the layout"
+                wake && ears == Ears.FAILED -> "The microphone can’t be used right now"
+                else -> "Say ${if (phrases.size > 1) "one" else "it"} to start talking, whenever the dashboard is showing"
+            }, Type.label, soft, lines = 2)
+        }
+        Toggle(wake, "Listen for the wake phrase") { settings.setWake(it); if (it && !allowed) assistant.askPermission() }
+    }
+}
+
+@Composable
+private fun GeminiKeyDetail() {
+    val assistant = LocalAssistant.current
+    val open = LocalOpen.current
+    var text by remember { mutableStateOf("") }
+    Column(Modifier.width(720.dp)) {
+        Heading("Set up the voice assistant", "On your phone or computer, create a free key at aistudio.google.com/apikey, then type it here")
+        Field(text, { text = it }, KeyboardType.Password) { if (text.isNotBlank()) { assistant.key.set(text); open(Detail.Settings) } }
+        Words("Once you start talking to it, your voice and what it looks up go to Google. Nothing is sent before that", Type.label, soft, Modifier.padding(top = 14.dp), 2)
     }
 }

@@ -25,6 +25,7 @@
 | Home Assistant (optional) | A server the Portal can reach, and a user to sign in with |
 | Google Calendar (optional) | A Google Cloud project with an OAuth client. It is free and takes a few minutes. See [Connect Google Calendar](#connect-google-calendar) |
 | Stocks (optional) | Nothing. Prices need no account |
+| Voice assistant (optional) | A Gemini API key. See [Set up the voice assistant](#set-up-the-voice-assistant) |
 
 ## Install the app
 
@@ -117,6 +118,7 @@ Unknown keys are reported as mistakes, which catches typing errors.
 | `theme` | `auto` | `auto` follows the sun. `light` and `dark` keep one look |
 | `background` | `miramar` | `miramar`, `london` or `plain`. A choice made in Settings on the device wins |
 | `idle` | See below | The idle clock and night dimming |
+| `assistant` | See below | The voice assistant |
 | `demo` | `false` | `true` shows sample data everywhere and connects to nothing |
 | `sources` | None | Where the data comes from, each under a name of your choice |
 | `pages` | Required | The tabs, in order. At least one |
@@ -127,6 +129,15 @@ Unknown keys are reported as mistakes, which catches typing errors.
 | --- | --- | --- |
 | `after` | `5` | Minutes without a touch until the idle clock. `0` turns it off |
 | `night_from`, `night_to` | `"22:30"`, `"07:00"` | When the idle clock is dimmed and amber. Keep the quotes |
+
+`assistant` takes these keys:
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `gemini_key` | None | The Gemini API key. One entered on the device wins |
+| `wake_phrases` | `["Hey Portal"]` | What to say to start talking. See [Choose the wake phrases](#choose-the-wake-phrases) |
+| `model` | `gemini-4-live` | The Gemini model that talks. It must be [one for the Live API](https://aistudio.google.com/docs/models) |
+| `search_model` | `gemini-live-1` | The Live API model that answers web questions when the key doesn't let `model` search, as on the free tier |
 
 ### Sources
 
@@ -259,6 +270,44 @@ sources:
 
 The forecast is read every 15 minutes, in °C and km/h. A day's icon shows the most severe weather expected in it, so a day with a little drizzle shows rain.
 
+## Set up the voice assistant
+
+Say **"Hey Portal"** and ask, in any language Gemini speaks. The answer is spoken and written on the screen. You can talk over it, or ask something else within about eight seconds, without repeating the phrase.
+
+1. Create a key in [Google AI Studio](https://aistudio.google.com/apikey).
+2. Press the microphone at the bottom right and type the key, or put it at the top level of the layout file:
+
+   ```yaml
+   assistant: {gemini_key: "…"}
+   ```
+
+3. Turn on **"Hey Portal"** in Settings, and allow the microphone. Without this, the assistant works only from the microphone button.
+
+It can tell you about the house, the weather, your calendar, your stocks and where you are, and it searches the web for the rest. It can't change your calendar or play music.
+
+A key without billing is free, with [limits](https://aistudio.google.com/docs/rate-limits) that Google sets. Web searches run out first, and the assistant tells you when they do.
+
+### Let it use more of Home Assistant
+
+At first the assistant knows only the devices on the dashboard. To add others, and lists such as the shopping list:
+
+1. In Home Assistant, go to **Settings → Devices & services → Add integration** and add **Model Context Protocol Server**.
+2. Under **Settings → Voice assistants → Expose**, choose what it may use.
+
+Lights, switches, media, heating and lists change at once. Anything else, such as locks, covers, alarms and scripts, waits for **Yes** on the screen.
+
+### Choose the wake phrases
+
+```yaml
+assistant: {gemini_key: "…", wake_phrases: ["Hey Portal", "Good morning house"]}
+```
+
+Use English phrases of two to four words, whatever language you speak afterwards. Unusual words cause fewer false starts. Settings names any word the app can't recognise.
+
+### What leaves the Portal
+
+The wake phrase is recognised on the Portal. What you say from then until the panel closes goes to Google, with the names and states of your devices and any calendar events, weather, stocks or home location the answer needs. Google may use it [to improve its products](https://aistudio.google.com/docs/terms), unless the key has billing or you are in the European Economic Area, Switzerland or the United Kingdom.
+
 ## Settings on the device
 
 Press the gear at the bottom right.
@@ -268,6 +317,7 @@ Press the gear at the bottom right.
 | Setting | What it does |
 | --- | --- |
 | Sources | The state of each source that needs a sign-in, with **Sign in** and **Sign out** |
+| Voice assistant | Takes the Gemini key, and turns listening for the wake phrase on and off |
 | Home app | Makes the dashboard the Portal's home screen. See [Make it the home screen](#make-it-the-home-screen) |
 | Size | Makes everything smaller or larger. The Portal Mini starts on **Large** |
 | Background | Overrides the layout's `background` on this device |
@@ -375,5 +425,8 @@ Run the tests with `./gradlew :core:test`. They also check the complete examples
 | "Can’t be reached, trying again" | Open the Home Assistant address in the Portal's own browser. A name that only works over a VPN won't work unless the Portal is on it |
 | A widget shows `—` | The entity's name is wrong, or it is unavailable in Home Assistant |
 | Google sign-in works but no events appear | The Calendar API may not be enabled in the client's project, or no calendar is turned on under the widget's sliders icon |
+| "Hey Portal" does nothing | The microphone at the bottom right is crossed out when the app isn't listening. Check the switch in Settings. Background noise and distance make the phrase harder to recognise, so try the microphone button too |
+| "Gemini doesn’t offer the layout’s model" | Correct `model` under `assistant` in the layout |
+| "Gemini’s limit is used up for now" | The key's free limit was reached. Wait, or turn on billing for its project |
 | Google asks for a sign-in every week | The project is still in **Testing**. Publish it to **In production** |
 | The sunrise and sunset times are wrong | Check the location of the **Home** zone in Home Assistant, and the Portal's time zone |

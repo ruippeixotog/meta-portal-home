@@ -1,5 +1,6 @@
 package net.ruippeixotog.metaportalhome
 
+import android.Manifest
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -8,6 +9,7 @@ import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -21,15 +23,19 @@ class MainActivity : ComponentActivity() {
     private val http = OkHttpClient.Builder().pingInterval(30, TimeUnit.SECONDS).connectTimeout(10, TimeUnit.SECONDS).build()
 
     private lateinit var home: HomeApp
+    private lateinit var hearing: Hearing
+    private val permission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { hearing.checkPermission() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         home = HomeApp(this)
         home.passOn(intent)
+        hearing = Hearing(applicationContext, http)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         val settings = Settings(this)
         val layout = Layout(this, http, settings)
         val tokens = SecureTokens(this)
+        val key = GeminiKey(tokens)
         setContent {
             LaunchedEffect(Unit) { layout.watch() }
             val config by layout.config.collectAsState()
@@ -38,7 +44,7 @@ class MainActivity : ComponentActivity() {
                 val engine = remember(current) { Engine(current, http, tokens, settings) }
                 DisposableEffect(engine) { onDispose { engine.close() } }
                 BackHandler { }
-                App(engine, settings, layout, home, ::browse, ::dim)
+                App(engine, settings, layout, home, hearing, key, { permission.launch(Manifest.permission.RECORD_AUDIO) }, ::browse, ::dim)
             }
         }
     }
@@ -51,11 +57,14 @@ class MainActivity : ComponentActivity() {
     override fun onPause() {
         super.onPause()
         home.onPause()
+        hearing.inFront.value = false
     }
 
     override fun onResume() {
         super.onResume()
         home.onResume()
+        hearing.checkPermission()
+        hearing.inFront.value = true
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
