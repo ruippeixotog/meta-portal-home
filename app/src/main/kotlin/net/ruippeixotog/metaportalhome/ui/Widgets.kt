@@ -4,7 +4,6 @@ import android.graphics.BitmapFactory
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -41,7 +40,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.TextStyle
@@ -853,12 +851,7 @@ private fun MediaWidget(w: WidgetConfig.Media, modifier: Modifier) {
             icon = if (art != null) 72.dp else 56.dp,
             badge = {
                 if (art != null)
-                    Image(
-                        art,
-                        null,
-                        Modifier.size(it).clip(RoundedCornerShape(it * 0.22f)),
-                        contentScale = ContentScale.Crop,
-                    )
+                    Picture(art, Modifier.size(it).clip(RoundedCornerShape(it * 0.22f)))
                 else Badge(icon("tv", Icons.Rounded.Tv), name, active, p.blue, it)
             },
             control = {

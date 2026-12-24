@@ -1,7 +1,6 @@
 package net.ruippeixotog.metaportalhome.ui
 
 import android.graphics.BitmapFactory
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
@@ -101,7 +100,7 @@ fun Cover(source: MusicSource, music: Music, size: Dp) {
         Modifier.size(size).clip(RoundedCornerShape(size * 0.12f)).background(p.raised),
         Alignment.Center,
     ) {
-        if (art != null) Image(art, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+        if (art != null) Picture(art, Modifier.fillMaxSize(), ContentScale.Fit)
         else Icon(Icons.Rounded.MusicNote, null, Modifier.size(size * 0.4f), p.soft)
     }
 }

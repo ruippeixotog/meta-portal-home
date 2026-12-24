@@ -1,7 +1,6 @@
 package net.ruippeixotog.metaportalhome.ui
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -20,7 +19,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.google.zxing.BarcodeFormat
@@ -290,13 +288,7 @@ private fun MediaDetail(d: Detail.Media) {
                 Arrangement.spacedBy(22.dp),
                 Alignment.CenterVertically,
             ) {
-                if (art != null)
-                    Image(
-                        art,
-                        null,
-                        Modifier.size(150.dp).clip(RoundedCornerShape(22.dp)),
-                        contentScale = ContentScale.Crop,
-                    )
+                if (art != null) Picture(art, Modifier.size(150.dp).clip(RoundedCornerShape(22.dp)))
                 Column(Modifier.weight(1f)) {
                     Words(
                         e.attributes.str("media_title")

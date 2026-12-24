@@ -1,5 +1,6 @@
 package net.ruippeixotog.metaportalhome.ui
 
+import android.graphics.Bitmap
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -38,14 +40,21 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -57,6 +66,7 @@ import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.unit.sp
 import java.time.ZonedDateTime
 import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 
 val ink
@@ -365,3 +375,30 @@ fun Fact(name: String, value: String) =
         Words(name, Type.body, soft)
         Box(Modifier.weight(1f), Alignment.CenterEnd) { Words(value, Type.body, lines = 3) }
     }
+
+/** A picture that stays smooth when it is drawn much smaller than it is. */
+@Composable
+fun Picture(
+    image: ImageBitmap,
+    modifier: Modifier = Modifier,
+    scale: ContentScale = ContentScale.Crop,
+) =
+    Spacer(
+        modifier.clipToBounds().drawWithCache {
+            val factor =
+                scale.computeScaleFactor(Size(image.width.toFloat(), image.height.toFloat()), size)
+            val width = (image.width * factor.scaleX).roundToInt().coerceAtLeast(1)
+            val height = (image.height * factor.scaleY).roundToInt().coerceAtLeast(1)
+            val sized = image.resized(width, height)
+            val corner = Offset((size.width - width) / 2, (size.height - height) / 2)
+            onDrawBehind { drawImage(sized, corner) }
+        },
+    )
+
+/** The picture in a new size. Halving it step by step makes every pixel count. */
+private fun ImageBitmap.resized(width: Int, height: Int): ImageBitmap {
+    var bitmap = asAndroidBitmap()
+    while (bitmap.width >= width * 2 && bitmap.height >= height * 2) bitmap =
+        Bitmap.createScaledBitmap(bitmap, bitmap.width / 2, bitmap.height / 2, true)
+    return Bitmap.createScaledBitmap(bitmap, width, height, true).asImageBitmap()
+}
