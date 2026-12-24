@@ -35,47 +35,62 @@ class HomeTools(
     private val endpoint = "${url.trimEnd('/')}/api/mcp/assist"
     @Volatile private var domains = emptyMap<String, String>()
 
+    /** Home Assistant's own tools as last read. */
+    @Volatile private var last: List<Tool>? = null
+
     /** Whether [load] last found Home Assistant's own tools. */
     @Volatile
     var full = false
         private set
 
+    /** Reads the tools again. While Home Assistant can't be reached, they stay as last read. */
     suspend fun load(): List<Tool> {
         val listed =
             try {
                 request("tools/list")?.objects("tools")
             } catch (_: IOException) {
-                null
+                last?.let {
+                    return it
+                }
             } catch (_: AuthException) {
                 null
             }
         full = listed != null
-        if (listed == null) return dashboardTools(home)
-        if (listed.any { it.str("name") == LIVE_CONTEXT })
-            runCatching { domains = domainsIn(text(request("tools/call", call(LIVE_CONTEXT)))) }
-        return listed.mapNotNull { t ->
-            val name = t.str("name") ?: return@mapNotNull null
-            val reads = t.obj("annotations")?.flag("readOnlyHint") == true
-            Tool(name, t.str("description") ?: name, t.obj("inputSchema")?.let(::geminiSchema)) {
-                args,
-                ask ->
-                if (
-                    !reads &&
-                        HomeRisk.asks(name, args, domains) &&
-                        !ask.allowed(HomeRisk.question(name, args, domains))
-                )
-                    return@Tool failure("The person did not allow it")
-                val (result, undo) =
-                    try {
-                        undoable(home) { request("tools/call", call(name, args)) }
-                    } catch (_: IOException) {
-                        return@Tool failure("Home Assistant can't be reached")
-                    } catch (_: AuthException) {
-                        return@Tool failure("Home Assistant needs signing in, in the settings")
-                    }
-                if (result?.flag("isError") == true) failure(text(result), undo)
-                else success(text(result), undo)
-            }
+        if (listed == null) {
+            last = null
+            return dashboardTools(home)
+        }
+        listed
+            .mapNotNull { it.str("name") }
+            .firstOrNull { HomeRisk.actionOf(it) == LIVE_CONTEXT }
+            ?.let { runCatching { domains = domainsIn(text(request("tools/call", call(it)))) } }
+        return listed.mapNotNull(::toolOf).also { last = it }
+    }
+
+    private fun toolOf(t: JsonObject): Tool? {
+        val name = t.str("name") ?: return null
+        val reads = t.obj("annotations")?.flag("readOnlyHint") == true
+        return Tool(
+            name,
+            t.str("description") ?: name,
+            t.obj("inputSchema")?.let(::geminiSchema),
+        ) { args, ask ->
+            if (
+                !reads &&
+                    HomeRisk.asks(name, args, domains) &&
+                    !ask.allowed(HomeRisk.question(name, args, domains))
+            )
+                return@Tool failure("The person did not allow it")
+            val (result, undo) =
+                try {
+                    undoable(home) { request("tools/call", call(name, args)) }
+                } catch (_: IOException) {
+                    return@Tool failure("Home Assistant can't be reached")
+                } catch (_: AuthException) {
+                    return@Tool failure("Home Assistant needs signing in, in the settings")
+                }
+            if (result?.flag("isError") == true) failure(text(result), undo)
+            else success(text(result), undo)
         }
     }
 

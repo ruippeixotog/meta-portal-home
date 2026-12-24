@@ -191,7 +191,27 @@ class HomeRiskTest {
     }
 
     @Test
+    fun `tools named after their integration are judged by it`() {
+        assertFalse(HomeRisk.asks("todo__HassListAddItem", args("item" to "Milk"), domains))
+        assertFalse(HomeRisk.asks("light__HassLightSet", args("name" to "Lamp"), domains))
+        assertFalse(HomeRisk.asks("intent__HassTurnOn", args("name" to "Lamp"), domains))
+        assertFalse(HomeRisk.asks("intent__HassStartTimer", args(), domains))
+        assertTrue(HomeRisk.asks("intent__HassTurnOff", args("name" to "Front door"), domains))
+        assertTrue(HomeRisk.asks("intent__HassSetPosition", args("name" to "Garage"), domains))
+        assertTrue(HomeRisk.asks("script__todo_get_items", args(), domains))
+        assertTrue(HomeRisk.asks("homeassistant__call_action", args(), domains))
+    }
+
+    @Test
     fun `questions say what will happen`() {
+        assertEquals(
+            "Unlock Front door?",
+            HomeRisk.question("intent__HassTurnOff", args("name" to "Front door"), domains),
+        )
+        assertEquals(
+            "Set position Garage?",
+            HomeRisk.question("intent__HassSetPosition", args("name" to "Garage"), domains),
+        )
         assertEquals(
             "Unlock Front door?",
             HomeRisk.question("HassTurnOff", args("name" to "Front door"), domains),
@@ -273,6 +293,48 @@ class HomeToolsTest {
                 tool.run(args("name" to "Front door")) { true }.answer.jsonObject.str("result"),
             )
             assertEquals(1, sent.size)
+        }
+    }
+
+    @Test
+    fun `the kinds of devices come from the live context`() =
+        withServer({ body ->
+            MockResponse()
+                .setBody(
+                    if (body.str("method") == "tools/list")
+                        """{"result":{"tools":[{"name":"homeassistant__GetLiveContext"},{"name":"intent__HassTurnOff"}]}}"""
+                    else
+                        """{"result":{"content":[{"type":"text","text":"- names: Lamp\n  domain: light\n- names: Front door\n  domain: lock\n"}]}}""",
+                )
+        }) { home ->
+            val off = home.load().single { it.name == "intent__HassTurnOff" }
+            val questions = mutableListOf<String>()
+            for (name in listOf("Lamp", "Front door")) off.run(args("name" to name)) {
+                questions += it
+                false
+            }
+            assertEquals(listOf("Unlock Front door?"), questions)
+        }
+
+    @Test
+    fun `new tools are found, and kept while the server fails`() {
+        var names = listOf("light__HassLightSet")
+        var code = 200
+        withServer({
+            MockResponse()
+                .setResponseCode(code)
+                .setBody(
+                    names.joinToString(",", """{"result":{"tools":[""", "]}}") {
+                        """{"name":"$it"}"""
+                    },
+                )
+        }) { home ->
+            assertEquals(names, home.load().map { it.name })
+            names = names + "todo__HassListAddItem"
+            assertEquals(names, home.load().map { it.name })
+            code = 500
+            assertEquals(names, home.load().map { it.name })
+            assertTrue(home.full)
         }
     }
 

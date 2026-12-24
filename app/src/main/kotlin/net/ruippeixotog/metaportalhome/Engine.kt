@@ -61,7 +61,7 @@ class Engine(
     val house: String? =
         config.sources.entries.firstOrNull { it.value is SourceConfig.HomeAssistant }?.key
 
-    val assistantTools = AssistantTools(this, settings, houseTools())
+    val assistantTools = AssistantTools(this, settings, houseTools(), scope)
 
     private val live = HashMap<String, Channel<suspend () -> Unit>>()
 

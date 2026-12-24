@@ -1,6 +1,8 @@
 package net.ruippeixotog.metaportalhome
 
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import net.ruippeixotog.metaportalhome.core.assistant.tools.HomeTools
 import net.ruippeixotog.metaportalhome.core.assistant.tools.Tool
@@ -26,6 +28,7 @@ class AssistantTools(
     private val engine: Engine,
     private val settings: Settings,
     private val house: HomeTools?,
+    private val scope: CoroutineScope,
 ) {
     /** The house's tools as last read, or null until then. */
     @Volatile private var known: List<Tool>? = null
@@ -43,8 +46,13 @@ class AssistantTools(
         houseFull.value = house.full
     }
 
+    /**
+     * What the assistant can do now. When Home Assistant is slow to answer, its tools are the ones
+     * last read, and the new ones serve the next conversation.
+     */
     suspend fun all(): List<Tool> {
-        if (known == null || houseFull.value != true) withTimeoutOrNull(2_500) { refresh() }
+        val reading = scope.launch { refresh() }
+        withTimeoutOrNull(if (houseFull.value == true) 1_000 else 2_500) { reading.join() }
         return house() + listOfNotNull(location(), weather(), calendar(), stocks())
     }
 
