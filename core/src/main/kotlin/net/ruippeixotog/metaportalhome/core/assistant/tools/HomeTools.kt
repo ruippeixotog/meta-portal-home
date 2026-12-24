@@ -78,9 +78,9 @@ class HomeTools(
             if (
                 !reads &&
                     HomeRisk.asks(name, args, domains) &&
-                    !ask.allowed(HomeRisk.question(name, args, domains))
+                    !ask.allowed(HomeRisk.of(name, args, domains, t.str("title")))
             )
-                return@Tool failure("The person did not allow it")
+                return@Tool refused()
             val (result, undo) =
                 try {
                     undoable(home) { request("tools/call", call(name, args)) }

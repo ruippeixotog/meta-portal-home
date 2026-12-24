@@ -27,9 +27,15 @@ class ToolResult(
     val ends: Boolean = false,
 )
 
-/** Asks the person at the screen to allow something, and waits for the answer. */
+/**
+ * Something that needs approval. [kinds] are the kinds of device it acts on, as Home Assistant
+ * names them, or empty when unknown.
+ */
+class Risk(val question: String, val kinds: Set<String> = emptySet())
+
+/** Asks the person to allow something, and waits for the answer. */
 fun interface Ask {
-    suspend fun allowed(question: String): Boolean
+    suspend fun allowed(risk: Risk): Boolean
 }
 
 /**
@@ -52,6 +58,9 @@ fun success(message: String, undo: (suspend () -> Unit)? = null, ends: Boolean =
 /** Tells the assistant what went wrong, so that it can say so. */
 fun failure(message: String, undo: (suspend () -> Unit)? = null) =
     ToolResult(buildJsonObject { put("error", message) }, undo = undo)
+
+/** Tells the assistant that the person said no. */
+fun refused() = failure("Not done, as they said no")
 
 fun parameters(vararg fields: Pair<String, JsonObject>, required: List<String> = emptyList()) =
     buildJsonObject {

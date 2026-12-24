@@ -20,15 +20,20 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
+import net.ruippeixotog.metaportalhome.core.Approval
+import net.ruippeixotog.metaportalhome.core.AssistantConfig
 import net.ruippeixotog.metaportalhome.core.ConfigException
 import net.ruippeixotog.metaportalhome.core.ConfigParser
 import net.ruippeixotog.metaportalhome.core.Place
 import net.ruippeixotog.metaportalhome.core.assistant.tools.HomeRisk
 import net.ruippeixotog.metaportalhome.core.assistant.tools.HomeTools
+import net.ruippeixotog.metaportalhome.core.assistant.tools.Risk
 import net.ruippeixotog.metaportalhome.core.assistant.tools.Tool
 import net.ruippeixotog.metaportalhome.core.assistant.tools.ToolResult
 import net.ruippeixotog.metaportalhome.core.assistant.tools.failure
 import net.ruippeixotog.metaportalhome.core.assistant.tools.locationTool
+import net.ruippeixotog.metaportalhome.core.assistant.tools.refused
+import net.ruippeixotog.metaportalhome.core.assistant.tools.success
 import net.ruippeixotog.metaportalhome.core.json
 import net.ruippeixotog.metaportalhome.core.obj
 import net.ruippeixotog.metaportalhome.core.sources.DemoHome
@@ -105,6 +110,36 @@ class PhraseConfigTest {
         assertTrue(
             "assistant.model" in
                 kotlin.test.assertFailsWith<ConfigException> { read("{model: ''}") }.message!!,
+        )
+    }
+
+    @Test
+    fun `how to approve risky actions comes from the layout`() {
+        val touch = Approval.TOUCH
+        val voice = Approval.VOICE
+        fun AssistantConfig.of(vararg kinds: String) = approvalOf(kinds.toSet())
+        assertEquals(touch, read("{gemini_key: k}").of("lock"))
+
+        val mostlyVoice = read("{approval: voice, approval_overrides: {lock: touch}}")
+        assertEquals(touch, mostlyVoice.of("lock"))
+        assertEquals(voice, mostlyVoice.of("script"))
+        assertEquals(touch, mostlyVoice.of("script", "lock"))
+        assertEquals(touch, mostlyVoice.of())
+        assertEquals(voice, read("{approval: voice}").of())
+
+        val mostlyTouch = read("{approval_overrides: {script: voice}}")
+        assertEquals(voice, mostlyTouch.of("script"))
+        assertEquals(touch, mostlyTouch.of("lock"))
+        assertEquals(touch, mostlyTouch.of())
+
+        kotlin.test.assertFailsWith<ConfigException> { read("{approval: never}") }
+        for (wrong in listOf("light", "Front door")) assertTrue(
+            "assistant.approval_overrides" in
+                kotlin.test
+                    .assertFailsWith<ConfigException> {
+                        read("{approval_overrides: {$wrong: touch}}")
+                    }
+                    .message!!,
         )
     }
 
@@ -223,6 +258,19 @@ class HomeRiskTest {
     }
 
     @Test
+    fun `the kinds of device acted on are known when they can be`() {
+        fun kinds(tool: String, args: JsonObject) = HomeRisk.of(tool, args, domains).kinds
+        assertEquals(setOf("lock"), kinds("intent__HassTurnOff", args("name" to "Front door")))
+        assertEquals(setOf("cover"), kinds("HassTurnOn", args("domain" to "cover")))
+        assertEquals(setOf("script"), kinds("script__good_night", args()))
+        assertEquals(emptySet(), kinds("intent__HassTurnOff", args("area" to "Hall")))
+        assertEquals(
+            "Run “Good night”?",
+            HomeRisk.of("script__good_night", args(), domains).question,
+        )
+    }
+
+    @Test
     fun `device kinds are read from the live context`() {
         val context =
             """{"success":true,"result":"Live Context: An overview\n- names: Front Door, Main lock\n  domain: lock\n  state: locked\n- names: 'Lamp'\n  domain: light\n"}"""
@@ -280,7 +328,7 @@ class HomeToolsTest {
             var question = ""
             tool
                 .run(args("name" to "Front door")) {
-                    question = it
+                    question = it.question
                     false
                 }
                 .answer
@@ -310,7 +358,7 @@ class HomeToolsTest {
             val off = home.load().single { it.name == "intent__HassTurnOff" }
             val questions = mutableListOf<String>()
             for (name in listOf("Lamp", "Front door")) off.run(args("name" to name)) {
-                questions += it
+                questions += it.question
                 false
             }
             assertEquals(listOf("Unlock Front door?"), questions)
@@ -570,6 +618,12 @@ class ConversationTest {
             answers.trySend(result)
         }
 
+        val told = Channel<String>(Channel.UNLIMITED)
+
+        override fun tell(text: String) {
+            told.trySend(text)
+        }
+
         override fun close() {
             closed = true
         }
@@ -602,18 +656,23 @@ class ConversationTest {
             approval = 600,
             problem = 50,
             pause = 200,
+            transcript = 200,
         )
 
     private fun run(
         tools: List<Tool> = emptyList(),
         added: List<Tool> = emptyList(),
+        approval: (Set<String>) -> Approval = { Approval.VOICE },
         block: suspend (Assistant, FakeSession, FakeVoice, Channel<ByteArray>) -> Unit,
     ) =
         runBlocking(Dispatchers.Default) {
             val session = FakeSession().also { it.tools = added }
             val voice = FakeVoice()
             val microphone = Channel<ByteArray>(Channel.UNLIMITED)
-            val assistant = Assistant(voice, { tools }, patience = quick) { _, _ -> session }
+            val assistant =
+                Assistant(voice, { tools }, patience = quick, approval = approval) { _, _ ->
+                    session
+                }
             val talk = launch { assistant.converse(microphone) }
             withTimeout(8_000) {
                 block(assistant, session, voice, microphone)
@@ -709,33 +768,180 @@ class ConversationTest {
         }
     }
 
+    private var ran = 0
+    private var undone = 0
+    private val risky =
+        Tool("open", "Opens") { _, ask ->
+            if (ask.allowed(Risk("Open?", setOf("cover")))) {
+                ran++
+                ToolResult(buildJsonObject { put("result", "done") }, undo = { undone++ })
+            } else failure("No")
+        }
+
+    /** Asks for the risky action, and waits until it needs approval. */
+    private suspend fun FakeSession.askToOpen(assistant: Assistant) {
+        say(LiveEvent.Ready, LiveEvent.Heard("Open"), LiveEvent.Call("1", "open", args()))
+        assistant.until { it?.question == "Open?" }
+        assertEquals("Open", answers.receive().jsonObject.str("action"))
+        assertEquals(0, ran)
+    }
+
+    private fun reply(yes: Boolean) =
+        LiveEvent.Call(
+            "2",
+            "reply_to_question",
+            buildJsonObject { put("approved", yes) },
+        )
+
+    private suspend fun FakeSession.error() = answers.receive().jsonObject.str("error")
+
     @Test
-    fun `a risky action waits for a touch, and can be undone`() {
-        var ran = 0
-        var undone = 0
-        val open =
-            Tool("open", "Opens") { _, ask ->
-                if (ask.allowed("Open?")) {
-                    ran++
-                    ToolResult(buildJsonObject { put("result", "done") }, undo = { undone++ })
-                } else failure("No")
-            }
-        run(listOf(open)) { a, s, _, _ ->
-            s.say(LiveEvent.Ready, LiveEvent.Heard("Open"), LiveEvent.Call("1", "open", args()))
-            a.until { it?.question == "Open?" }
+    fun `a risky action can be approved by touch, and undone`() =
+        run(listOf(risky)) { a, s, v, _ ->
+            s.askToOpen(a)
+            s.say(LiveEvent.Said("Shall I"), LiveEvent.Sound(ByteArray(2)))
+            a.until { it?.phase == Phase.SPEAKING }
             a.approve(true)
-            assertEquals("done", s.answers.receive().jsonObject.str("result"))
-            a.until { it?.undo != null }
+            assertTrue("done" in s.told.receive())
+            assertTrue(v.stops.value > 0)
+            assertNull(a.until { it?.undo != null }!!.question)
+            s.say(LiveEvent.TurnDone, LiveEvent.Said("It's open."))
+            assertEquals("It's open.", a.until { it?.said?.endsWith("open.") == true }!!.said)
             a.undo()
             assertTrue(a.talk.value!!.undone)
+            assertEquals(1, ran)
+            assertEquals(1, undone)
         }
-        assertEquals(1, ran)
-        assertEquals(1, undone)
-        run(listOf(open)) { a, s, _, _ ->
-            s.say(LiveEvent.Ready, LiveEvent.Call("1", "open", args()))
-            a.until { it?.question != null }
-            assertTrue("error" in s.answers.receive().jsonObject)
+
+    @Test
+    fun `a risky action can be approved aloud`() =
+        run(listOf(risky)) { a, s, _, _ ->
+            s.askToOpen(a)
+            s.say(LiveEvent.Sound(ByteArray(2)), LiveEvent.TurnDone, LiveEvent.Heard("Yes"))
+            assertEquals("Open?", a.until { it?.heard == "Yes" }!!.question)
+            s.say(reply(true))
+            assertEquals("done", s.answers.receive().jsonObject.str("result"))
+            assertNull(a.talk.value?.question)
+            assertEquals(1, ran)
         }
-        assertEquals(1, ran)
+
+    @Test
+    fun `an action that needs a touch can't be approved aloud`() {
+        val asked = CopyOnWriteArrayList<Set<String>>()
+        run(
+            listOf(risky),
+            approval = {
+                asked += it
+                Approval.TOUCH
+            },
+        ) { a, s, _, _ ->
+            s.askToOpen(a)
+            s.say(LiveEvent.Sound(ByteArray(2)), LiveEvent.TurnDone, LiveEvent.Heard("Yes"))
+            s.say(reply(true))
+            assertTrue("on the screen" in s.error()!!)
+            assertEquals(0, ran)
+            a.approve(true)
+            assertTrue("done" in s.told.receive())
+            assertEquals(1, ran)
+        }
+        assertEquals(listOf(setOf("cover")), asked)
+    }
+
+    @Test
+    fun `a risky action can be refused aloud`() =
+        run(listOf(risky)) { a, s, _, _ ->
+            s.askToOpen(a)
+            s.say(LiveEvent.Sound(ByteArray(2)), LiveEvent.TurnDone, LiveEvent.Heard("No"))
+            s.say(reply(false))
+            assertEquals("No", s.error())
+            assertEquals(0, ran)
+        }
+
+    @Test
+    fun `the question goes away when the assistant takes an answer without passing it on`() =
+        run(listOf(risky)) { a, s, _, _ ->
+            val sound = LiveEvent.Sound(ByteArray(2))
+            s.askToOpen(a)
+            s.say(LiveEvent.Said("Shall I open it?"), sound, LiveEvent.TurnDone)
+            s.say(LiveEvent.Heard("Open what?"))
+            s.say(LiveEvent.Said("The door. Shall I?"), sound, LiveEvent.TurnDone)
+            assertEquals("The door. Shall I?", a.until { it?.said == "The door. Shall I?" }!!.said)
+            s.say(reply(true))
+            assertTrue("haven't answered" in s.error()!!)
+            assertEquals("Open?", a.talk.value?.question)
+
+            s.say(LiveEvent.Heard("No"), LiveEvent.Said("I won't open it."), sound)
+            s.say(LiveEvent.TurnDone)
+            assertTrue("reply_to_question" in s.told.receive())
+            assertEquals("Open?", a.talk.value?.question)
+            s.say(LiveEvent.Said("All right."), sound, LiveEvent.TurnDone)
+            assertEquals(
+                "I won't open it. All right.",
+                a.until { it != null && it.question == null }!!.said,
+            )
+            s.say(reply(true))
+            assertTrue("answered already" in s.error()!!)
+            assertTrue(s.told.tryReceive().isFailure)
+            assertEquals(0, ran)
+        }
+
+    @Test
+    fun `the assistant can't approve a risky action by itself`() =
+        run(listOf(risky)) { a, s, _, _ ->
+            s.askToOpen(a)
+            s.say(LiveEvent.Heard(" the door"), reply(true))
+            assertTrue("haven't answered" in s.error()!!)
+            s.say(LiveEvent.Sound(ByteArray(2)), LiveEvent.TurnDone, reply(true))
+            assertTrue("haven't answered" in s.error()!!)
+            assertEquals("Open?", a.talk.value?.question)
+            assertEquals(0, ran)
+        }
+
+    @Test
+    fun `an unanswered question ends the conversation, and nothing is done`() {
+        run(listOf(risky)) { a, s, _, _ -> s.askToOpen(a) }
+        run(listOf(risky)) { a, s, _, _ ->
+            s.askToOpen(a)
+            s.say(LiveEvent.Sound(ByteArray(2)), LiveEvent.TurnDone)
+        }
+        assertEquals(0, ran)
+    }
+
+    @Test
+    fun `the question on the screen stands for the spoken one`() =
+        run(listOf(risky)) { a, s, _, _ ->
+            s.askToOpen(a)
+            s.say(LiveEvent.Said("Shall I open it?"), LiveEvent.Sound(ByteArray(2)))
+            assertEquals("", a.until { it?.phase == Phase.SPEAKING }!!.said)
+            s.say(LiveEvent.TurnDone, LiveEvent.Heard("Yes"), reply(true))
+            s.answers.receive()
+            s.say(LiveEvent.Said("Done."))
+            assertEquals("Done.", a.until { it?.said?.isNotBlank() == true }!!.said)
+        }
+
+    @Test
+    fun `risky actions are asked about one after the other, and once each`() {
+        val other =
+            Tool("other", "") { _, ask ->
+                if (ask.allowed(Risk("Other?"))) success("done") else refused()
+            }
+        run(listOf(risky, other)) { a, s, _, _ ->
+            s.askToOpen(a)
+            s.say(LiveEvent.Call("3", "other", args()))
+            assertTrue("has to wait" in s.error()!!)
+            s.say(LiveEvent.Call("4", "open", args()))
+            assertTrue("asking them this already" in s.error()!!)
+            s.say(LiveEvent.Sound(ByteArray(2)), LiveEvent.TurnDone, LiveEvent.Heard("Yes"))
+            s.say(reply(true))
+            assertTrue("Use other now" in s.answers.receive().jsonObject.str("next")!!)
+            s.say(LiveEvent.Call("5", "open", args()))
+            assertTrue("dealt with" in s.error()!!)
+            assertEquals(1, ran)
+            s.say(LiveEvent.Call("6", "other", args()))
+            a.until { it?.question == "Other?" }
+            assertTrue("Start with \"Done.\"" in s.answers.receive().jsonObject.str("next")!!)
+            a.approve(false)
+            assertTrue("pressed No" in s.told.receive())
+        }
     }
 }

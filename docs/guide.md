@@ -138,6 +138,8 @@ Unknown keys are reported as mistakes, which catches typing errors.
 | `wake_phrases` | `["Hey Portal"]` | What to say to start talking. See [Choose the wake phrases](#choose-the-wake-phrases) |
 | `model` | `gemini-4-live` | The Gemini model that talks. It must be [one for the Live API](https://aistudio.google.com/docs/models) |
 | `search_model` | `gemini-live-1` | The Live API model that answers web questions when the key doesn't let `model` search, as on the free tier |
+| `approval` | `touch` | How to approve risky actions: `touch` takes only a press on the screen, and `voice` takes a spoken yes too. See [Approve risky actions](#approve-risky-actions) |
+| `approval_overrides` | None | The same, for some kinds of device, such as `{lock: touch}` |
 
 ### Sources
 
@@ -319,7 +321,22 @@ At first the assistant knows only the devices on the dashboard. To add others, a
 1. In Home Assistant, go to **Settings → Devices & services → Add integration** and add **Model Context Protocol Server**.
 2. Under **Settings → Voice assistants → Expose**, choose what it may use.
 
-Lights, switches, media, heating and lists change at once. Anything else, such as locks, covers, alarms and scripts, waits for **Yes** on the screen.
+Lights, switches, media, heating and lists change at once. Anything else, such as locks, covers, alarms and scripts, needs [your approval](#approve-risky-actions).
+
+### Approve risky actions
+
+The assistant asks whether to go ahead, and the screen shows **Yes** and **No**. Without an answer, nothing is done. You can always say no aloud, but by default only a press on the screen approves.
+
+To approve aloud too, change it in the layout file. Overrides are for the kinds of device that should differ, by their names in Home Assistant:
+
+```yaml
+assistant:
+  gemini_key: "…"
+  approval: voice
+  approval_overrides: {lock: touch, cover: touch}
+```
+
+With `voice`, anyone the Portal can hear can say yes, including through an open window or door. A script or scene can open a door too, so add `script` and `scene` to the overrides if any of yours does. When the assistant can't tell what kind of device an action is for, it needs a press if the default or any override is `touch`.
 
 ### Choose the wake phrases
 

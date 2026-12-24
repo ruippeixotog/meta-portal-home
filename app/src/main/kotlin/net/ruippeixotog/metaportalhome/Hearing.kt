@@ -134,7 +134,14 @@ class Hearing(private val context: Context, private val http: OkHttpClient) {
                     ?: GeminiLive(http, key, config.model, config.searchModel).also {
                         gemini = access to it
                     }
-            val assistant = Assistant(speaker, tools, phrases, open = gemini::open)
+            val assistant =
+                Assistant(
+                    speaker,
+                    tools,
+                    phrases,
+                    approval = config::approvalOf,
+                    open = gemini::open,
+                )
             current.value = assistant
             asked.value = false
             try {

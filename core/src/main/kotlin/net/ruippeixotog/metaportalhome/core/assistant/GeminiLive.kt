@@ -73,6 +73,9 @@ interface LiveSession {
 
     fun answer(call: LiveEvent.Call, result: JsonElement)
 
+    /** Sends [text], which the assistant responds to as it does to speech. */
+    fun tell(text: String)
+
     fun close()
 }
 
@@ -164,7 +167,7 @@ class GeminiLive(
             )
         ready(connection)
         try {
-            connection.ask(question)
+            connection.tell(question)
             val text = StringBuilder()
             for (event in connection.events) when (event) {
                 is LiveEvent.Said -> text.append(event.text)
@@ -228,7 +231,7 @@ class GeminiLive(
             }
         }
 
-        fun ask(text: String) {
+        override fun tell(text: String) {
             send { putJsonObject("realtimeInput") { put("text", text) } }
         }
 

@@ -8,6 +8,7 @@ import java.time.LocalTime
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import net.ruippeixotog.metaportalhome.core.assistant.WakePhrases
+import net.ruippeixotog.metaportalhome.core.assistant.tools.HomeRisk
 import net.ruippeixotog.metaportalhome.core.sources.GoogleCalendar
 import net.ruippeixotog.metaportalhome.core.sources.HomeAssistant
 import net.ruippeixotog.metaportalhome.core.sources.OpenMeteo
@@ -59,10 +60,20 @@ data class IdleConfig(
     @SerialName("night_to") val nightTo: String = "07:00",
 )
 
+/** How a person can approve a risky action of the assistant. */
+@Serializable
+enum class Approval {
+    /** Only by pressing Yes on the screen. */
+    @SerialName("touch") TOUCH,
+    /** Aloud, or by touch. */
+    @SerialName("voice") VOICE,
+}
+
 /**
  * The voice assistant. A key entered on the device wins over [geminiKey]. Any of [wakePhrases]
  * starts a conversation. [searchModel] answers web questions when the key doesn't let [model]
- * search. Both must be models of the Gemini Live API.
+ * search. Both must be models of the Gemini Live API. [approval] is how risky actions are approved,
+ * except on the kinds of device in [approvalOverrides], which are named as in Home Assistant.
  */
 @Serializable
 data class AssistantConfig(
@@ -70,7 +81,20 @@ data class AssistantConfig(
     @SerialName("wake_phrases") val wakePhrases: List<String> = listOf("Hey Portal"),
     val model: String = "gemini-4-live",
     @SerialName("search_model") val searchModel: String = "gemini-live-1",
-)
+    val approval: Approval = Approval.TOUCH,
+    @SerialName("approval_overrides") val approvalOverrides: Map<String, Approval> = emptyMap(),
+) {
+    /**
+     * How to approve an action on some [kinds] of device: by touch if any of them needs it. An
+     * action on unknown kinds could be on any, so every override counts.
+     */
+    fun approvalOf(kinds: Set<String>): Approval {
+        val ways =
+            if (kinds.isEmpty()) approvalOverrides.values + approval
+            else kinds.map { approvalOverrides[it] ?: approval }
+        return if (Approval.TOUCH in ways) Approval.TOUCH else Approval.VOICE
+    }
+}
 
 @Serializable
 sealed interface SourceConfig {
@@ -369,6 +393,14 @@ object ConfigParser {
             )) {
             if (!model.matches(Regex("[\\w.-]+")))
                 fail("assistant.$key: '$model' is not a model's name, such as gemini-4-live")
+        }
+        for (kind in config.assistant.approvalOverrides.keys) {
+            if (!kind.matches(Regex("[a-z_]+")))
+                fail("assistant.approval_overrides: '$kind' is not a kind of device, such as lock")
+            if (!HomeRisk.asks(kind))
+                fail(
+                    "assistant.approval_overrides: '$kind' has no effect, as it never needs approval",
+                )
         }
         for (phrase in config.assistant.wakePhrases) {
             if (WakePhrases.words(phrase).size !in 2..4)

@@ -3,6 +3,8 @@ package net.ruippeixotog.metaportalhome.core.assistant
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import java.util.concurrent.ConcurrentSkipListSet
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.sqrt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -15,15 +17,23 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import net.ruippeixotog.metaportalhome.core.Approval
+import net.ruippeixotog.metaportalhome.core.assistant.tools.Ask
 import net.ruippeixotog.metaportalhome.core.assistant.tools.Card
+import net.ruippeixotog.metaportalhome.core.assistant.tools.Risk
 import net.ruippeixotog.metaportalhome.core.assistant.tools.Tool
 import net.ruippeixotog.metaportalhome.core.assistant.tools.ToolResult
 import net.ruippeixotog.metaportalhome.core.assistant.tools.failure
+import net.ruippeixotog.metaportalhome.core.assistant.tools.field
+import net.ruippeixotog.metaportalhome.core.assistant.tools.parameters
 import net.ruippeixotog.metaportalhome.core.assistant.tools.success
+import net.ruippeixotog.metaportalhome.core.flag
 
 internal val endTool =
     Tool(
@@ -33,6 +43,56 @@ internal val endTool =
         success("done", ends = true)
     }
 
+internal val replyTool =
+    Tool(
+        "reply_to_question",
+        "Passes on whether the person approved an action, after a tool had you ask them about it. A no must be passed on as much as a yes. Use it as soon as they answer, before you say anything.",
+        parameters(
+            "approved" to field("boolean", "Whether they said yes"),
+            required = listOf("approved"),
+        ),
+    ) { _, _ ->
+        failure("Nothing is waiting for an answer")
+    }
+
+private enum class Way {
+    ALOUD,
+    TOUCH,
+    /** The assistant took their words for an answer, but did not pass it on. */
+    LOST,
+}
+
+private class Reply(val yes: Boolean, val way: Way)
+
+/** An action that waits for the person's approval, which may have to be [byTouch]. */
+private class Question(val call: LiveEvent.Call, val byTouch: Boolean) {
+    val reply = CompletableDeferred<Reply>()
+
+    /** Set once the question starts to be spoken. What is heard from then on can be a reply. */
+    @Volatile var spoken = false
+
+    /** Set once the question has been spoken, or was interrupted. */
+    var over = false
+
+    /** Set once the assistant speaks again after the person did. */
+    var responded = false
+
+    /** Set once the assistant was reminded to pass on the answer. */
+    var reminded = false
+
+    /** Completes when the person speaks after the question. */
+    @Volatile var heard = CompletableDeferred<Unit>()
+
+    /** What the action did, for replies given aloud. */
+    val outcome = CompletableDeferred<JsonElement>()
+}
+
+/** Why an action can't be asked about now, for the assistant to read. */
+private class NotNow(message: String) : Exception(message)
+
+/** An action whose question was answered, and how much the person had said by then. */
+private class Settled(val name: String, val args: JsonObject, val words: Int, val at: Long)
+
 enum class Phase {
     LISTENING,
     THINKING,
@@ -41,8 +101,8 @@ enum class Phase {
 }
 
 /**
- * The conversation as the screen shows it. [question] waits for a yes or a no by touch, and [doing]
- * says what is taking a while.
+ * The conversation as the screen shows it. [question] waits for a yes or a no, aloud or by touch,
+ * and [doing] says what is taking a while.
  */
 data class Talk(
     val phase: Phase = Phase.LISTENING,
@@ -75,29 +135,30 @@ data class Patience(
     val sentence: Long = 30_000,
     val answer: Long = 20_000,
     val approval: Long = 20_000,
+    val transcript: Long = 2_000,
     val problem: Long = 6_000,
     val pause: Long = 1_000,
 )
 
 /**
  * Holds one conversation at a time: listens, answers aloud and on the screen, runs tools, and stays
- * a while for a follow-up.
+ * a while for a follow-up. [approval] tells how an action on some kinds of device can be approved.
  */
 class Assistant(
     private val voice: Voice,
     private val tools: suspend () -> List<Tool>,
     private val phrases: List<String> = emptyList(),
     private val patience: Patience = Patience(),
+    private val approval: (kinds: Set<String>) -> Approval = { Approval.TOUCH },
     private val open: suspend (instructions: String, tools: List<Tool>) -> LiveSession,
 ) {
     /** Null when there is no conversation. */
     val talk = MutableStateFlow<Talk?>(null)
-    private val asking = Mutex()
-    @Volatile private var approval: CompletableDeferred<Boolean>? = null
+    private val waiting = AtomicReference<Question?>(null)
 
     /** Answers the question on the screen. */
     fun approve(yes: Boolean) {
-        approval?.complete(yes)
+        waiting.get()?.reply?.complete(Reply(yes, Way.TOUCH))
     }
 
     suspend fun undo() {
@@ -128,7 +189,7 @@ class Assistant(
 
     /** Returns what went wrong, or null after a normal end. */
     private suspend fun hold(microphone: ReceiveChannel<ByteArray>): String? = coroutineScope {
-        val given = tools() + endTool
+        val given = tools() + endTool + replyTool
         val session =
             try {
                 withTimeoutOrNull(patience.connect) {
@@ -165,6 +226,19 @@ class Assistant(
         private var dropped = false
         private var spoken = ""
 
+        /** Set when the next words of the answer don't continue the last ones. */
+        private var apart = false
+
+        /** How many times words of the person came. */
+        @Volatile private var words = 0
+        @Volatile private var settled: Settled? = null
+
+        /** Tools for risky actions to ask about once the present question is answered. */
+        private val later = ConcurrentSkipListSet<String>()
+
+        /** What to say of the last action, when another one is asked about right after. */
+        @Volatile private var unsaid: String? = null
+
         /** Waits for the answer to be heard before listening again. */
         private var ending: Job? = null
         private var over = false
@@ -191,12 +265,19 @@ class Assistant(
                 val waited = now() - since
                 if (state.phase == Phase.LISTENING) {
                     val quiet = now() - maxOf(since, ears.lastVoice)
-                    val patient = if (answered) patience.followUp else patience.speech
+                    val patient =
+                        when {
+                            state.question != null -> patience.approval
+                            answered -> patience.followUp
+                            else -> patience.speech
+                        }
                     if (!fresh && state.heard.isNotBlank() && quiet > patience.pause)
                         phase(Phase.THINKING)
                     else if (quiet > patient || waited > patience.sentence) return null
                 } else if (state.phase == Phase.THINKING) {
-                    if (state.question == null && waited > patience.answer)
+                    if (state.question != null) {
+                        if (waited > patience.approval) return null
+                    } else if (waited > patience.answer)
                         return "There was no answer. Try again".takeUnless { answered }
                 }
             }
@@ -209,22 +290,30 @@ class Assistant(
                 is LiveEvent.Said ->
                     if (!dropped) {
                         fresh = false
-                        show { it.copy(said = (it.said + event.text).trimStart()) }
+                        // The question on the screen stands for the words that ask it.
+                        if (waiting.get()?.over != false) say(event.text)
                     }
                 is LiveEvent.Sound ->
                     if (!dropped) {
                         fresh = false
                         answered = true
+                        waiting.get()?.let {
+                            it.spoken = true
+                            if (it.over && it.heard.isCompleted) it.responded = true
+                        }
                         voice.play(event.pcm)
                         phase(Phase.SPEAKING)
                     }
                 LiveEvent.Interrupted -> {
                     dropped = true
+                    waiting.get()?.let { it.over = it.spoken }
                     hush()
                     listen()
                 }
                 LiveEvent.TurnDone -> {
                     dropped = false
+                    apart = true
+                    waiting.get()?.let(::settle)
                     if (talk.value?.phase == Phase.SPEAKING) {
                         fresh = true
                         ending = scope.launch {
@@ -240,27 +329,61 @@ class Assistant(
             }
         }
 
+        private fun say(text: String) {
+            val space = if (apart) " " else ""
+            apart = false
+            show { it.copy(said = "${it.said}$space$text".replace("  ", " ").trimStart()) }
+        }
+
+        /**
+         * Goes over a [question] at the end of a turn. When the assistant has responded to the
+         * person without passing on an answer or asking again, it is reminded once. After that, the
+         * action is not approved.
+         */
+        private fun settle(question: Question) {
+            question.over = question.spoken
+            if (!question.responded) return
+            question.responded = false
+            if (talk.value?.said.orEmpty().any { it in "?？؟" })
+                question.heard = CompletableDeferred()
+            else if (!question.reminded) {
+                question.reminded = true
+                session.tell(
+                    "(If they have just said yes or no, pass it on with ${replyTool.name}. If not, ask them again, in a few words.)",
+                )
+            } else question.reply.complete(Reply(false, Way.LOST))
+        }
+
         private fun heard(text: String) {
             dropped = false
+            apart = false
+            words++
+            waiting.get()?.takeIf { it.spoken && text.isNotBlank() }?.heard?.complete(Unit)
             spoken = if (fresh) text else spoken + text
             val heard = wake.without(spoken.trimStart())
             if (fresh) {
                 fresh = false
                 hush()
                 since = now()
-                show { Talk(Phase.LISTENING, heard) }
+                show { Talk(Phase.LISTENING, heard, question = it.question) }
             } else show { it.copy(heard = heard) }
         }
 
         private fun call(call: LiveEvent.Call) {
             phase(Phase.THINKING)
             since = now()
+            apart = true
             calls[call.id] = scope.launch {
                 val tool = known.find { it.name == call.name }
                 show { it.copy(doing = tool?.doing) }
+                var asked: Question? = null
                 val result =
                     try {
-                        perform(tool, call.args)
+                        if (tool == replyTool) ToolResult(reply(call.args.flag("approved")))
+                        else
+                            perform(tool, call.args) { risk ->
+                                ask(call, risk) { asked = it }
+                            }
                     } finally {
                         show { it.copy(doing = null) }
                     }
@@ -271,10 +394,137 @@ class Assistant(
                         undone = false,
                     )
                 }
-                session.answer(call, result.answer)
+                val question = asked
+                val reply = question?.reply?.await()
+                when (reply?.way) {
+                    null -> session.answer(call, result.answer)
+                    Way.LOST -> return@launch
+                    Way.ALOUD -> question.outcome.complete(outcome(result.answer, reply.yes))
+                    Way.TOUCH ->
+                        session.tell(
+                            "(They have pressed ${if (reply.yes) "Yes" else "No"} on the screen, which is dealt with. Don't use ${replyTool.name}, or mention the screen.) ${outcome(result.answer, reply.yes)}",
+                        )
+                }
                 since = now()
                 if (result.ends) over = true
             }
+        }
+
+        /** What came of a question, and what the assistant should say. */
+        private fun outcome(result: JsonElement, yes: Boolean): JsonElement {
+            val next = later.pollFirst()
+            if (next != null) unsaid = if (yes) "Done" else "Okay"
+            val then =
+                when {
+                    next != null ->
+                        "Use $next now, before you say anything, as they asked for it too"
+                    yes ->
+                        "Say only \"Done\", or as much in their language. If it failed, say so plainly instead"
+                    else -> "Say only a word, such as \"Okay\""
+                }
+            return JsonObject(
+                (result as? JsonObject ?: buildJsonObject { put("result", result) }) +
+                    ("next" to JsonPrimitive(then)),
+            )
+        }
+
+        private fun howToAsk(byTouch: Boolean): String {
+            val first =
+                unsaid?.let { "Start with \"$it.\", about the other action. Then ask" } ?: "Ask"
+            unsaid = null
+            val how =
+                if (byTouch)
+                    "as in \"Shall I open the garage? Press Yes on the screen.\" Always tell them to press, as only that can approve it. If they say no, use ${replyTool.name} before you say anything"
+                else
+                    "as in \"Shall I open the garage?\" As soon as they say yes or no, use ${replyTool.name} before you say anything. If they say something else, respond and ask again"
+            return "$first whether to do this action, in the language they spoke, with one short and complete question and nothing else, $how"
+        }
+
+        /** Throws [NotNow] when an action was asked about already, or has to wait its turn. */
+        private fun checkTurn(call: LiveEvent.Call) {
+            fun same(name: String, args: JsonObject) = name == call.name && args == call.args
+            settled?.let {
+                if (same(it.name, it.args) && (it.words == words || now() - it.at < REPEAT))
+                    throw NotNow("They have answered this already, and it is dealt with")
+            }
+            val present = waiting.get()?.call ?: return
+            if (same(present.name, present.args))
+                throw NotNow("You are asking them this already. Use ${replyTool.name}")
+            later += call.name
+            throw NotNow(
+                "This has to wait until they answer about the other action. Don't mention it, or that it waits. You will be told when to use it again",
+            )
+        }
+
+        /**
+         * Has the assistant ask aloud what the screen asks too, and waits for either answer. [call]
+         * is answered at once, since the assistant doesn't speak while it waits for a tool.
+         */
+        private suspend fun ask(
+            call: LiveEvent.Call,
+            risk: Risk,
+            asked: (Question) -> Unit,
+        ): Boolean {
+            checkTurn(call)
+            val byTouch = approval(risk.kinds) == Approval.TOUCH
+            val question = Question(call, byTouch)
+            while (!waiting.compareAndSet(null, question)) checkTurn(call)
+            asked(question)
+            val reply =
+                try {
+                    show { it.copy(question = risk.question, said = "", doing = null) }
+                    session.answer(
+                        call,
+                        buildJsonObject {
+                            put("status", "Nothing is done yet")
+                            put("action", risk.question.removeSuffix("?"))
+                            put("next", howToAsk(byTouch))
+                        },
+                    )
+                    question.reply.await().also {
+                        settled = Settled(call.name, call.args, words, now())
+                    }
+                } finally {
+                    waiting.set(null)
+                    show { it.copy(question = null) }
+                }
+            if (reply.way == Way.LOST) return false
+            if (reply.way == Way.TOUCH) {
+                // The rest of a question that was answered by touch should not be heard.
+                if (talk.value?.phase == Phase.SPEAKING && !fresh) dropped = true
+                hush()
+                show { it.copy(said = "") }
+            }
+            phase(Phase.THINKING)
+            since = now()
+            return reply.yes
+        }
+
+        /** Gives a spoken answer to the question that is waiting, and returns what came of it. */
+        private suspend fun reply(yes: Boolean): JsonElement {
+            val question =
+                waiting.get()
+                    ?: return failure(
+                            if (settled?.words == words)
+                                "They have answered already, and it is dealt with. Just tell them the outcome"
+                            else
+                                "Nothing is waiting for an answer. If they still want something done, use its tool again",
+                        )
+                        .answer
+            if (yes && question.byTouch) {
+                question.heard = CompletableDeferred()
+                return failure(
+                        "Saying yes isn't enough for this one. Say only something like \"You'll have to press Yes on the screen for this one\"",
+                    )
+                    .answer
+            }
+            // The words can arrive after the assistant has acted on them.
+            if (yes && withTimeoutOrNull(patience.transcript) { question.heard.await() } == null)
+                return failure("They haven't answered yet. Ask them, and wait for their answer")
+                    .answer
+            if (!question.reply.complete(Reply(yes, Way.ALOUD)))
+                return failure("They answered on the screen instead").answer
+            return question.outcome.await()
         }
 
         private fun phase(next: Phase) {
@@ -297,27 +547,18 @@ class Assistant(
         }
     }
 
-    private suspend fun perform(tool: Tool?, args: JsonObject): ToolResult =
+    private suspend fun perform(tool: Tool?, args: JsonObject, ask: Ask): ToolResult =
         if (tool == null) failure("There is no such tool")
         else
             try {
-                tool.run(args, ::ask)
+                tool.run(args, ask)
             } catch (e: CancellationException) {
                 throw e
+            } catch (e: NotNow) {
+                failure(e.message.orEmpty())
             } catch (_: Exception) {
                 failure("That didn't work")
             }
-
-    private suspend fun ask(question: String): Boolean = asking.withLock {
-        val answer = CompletableDeferred<Boolean>().also { approval = it }
-        show { it.copy(question = question) }
-        try {
-            withTimeoutOrNull(patience.approval) { answer.await() } ?: false
-        } finally {
-            approval = null
-            show { it.copy(question = null) }
-        }
-    }
 
     private fun now() = System.nanoTime() / 1_000_000
 
@@ -349,6 +590,8 @@ class Assistant(
     companion object {
 
         private const val TICK = 200L
+        /** How soon the same action is taken for a repeated call, in milliseconds. */
+        private const val REPEAT = 3_000L
         private const val QUIET = 150.0
 
         /** The mean level of 16-bit sound, from 0 to 32768. */
@@ -367,10 +610,10 @@ class Assistant(
             Always answer in the language of the last sentence you heard. If it is spoken differently across countries, speak it as in the country of this time zone, or as the person does.
             They call you with ${phrases.joinToString(" or ") { "\"$it\"" }}, which is left out of what you hear, except when they say it again. It may then sound like another word or a place, so ignore it. If you hear no request, wait for them to go on.
             Your answers are spoken, and also shown as text. Give the answer first, in one or two short sentences, with no lists or symbols. Say more only when asked to.
-            After doing something in the house, confirm it in a few words. Never claim that you did something unless a tool said it worked. If a tool fails, say so plainly.
+            After doing something in the house, confirm it in a few words, as a person would, such as "Done" or "The light is off". Never claim that you did something unless a tool said it worked. If a tool fails, say so plainly.
             Use the tools for anything about this home, its calendar, its weather, its shopping list and its stocks. Search the web for news and other facts that change.
             Use get_location when an answer depends on where the home is, and name the place rather than its coordinates. If no tool can play music, say that you can't.
-            If a request about the house could mean several devices, ask which one. The screen asks for approval by itself when an action needs it, so don't ask for it too.
+            If a request about the house could mean several devices, ask which one. Otherwise do what they ask without checking first. When a tool tells you to ask them something, ask just that, without saying why, and pass on their answer with ${replyTool.name}. Nothing has been done until that says so.
         """
                 .trimIndent()
     }

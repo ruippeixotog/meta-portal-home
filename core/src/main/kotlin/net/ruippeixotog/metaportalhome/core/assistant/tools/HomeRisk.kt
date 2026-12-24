@@ -38,8 +38,7 @@ object HomeRisk {
     fun asks(tool: String, args: JsonObject, domains: Map<String, String>): Boolean {
         val action = actionOf(tool)
         if (action !in switching) {
-            val kind = tool.substringBefore(SEPARATOR, "")
-            if (kind.isEmpty() || kind in general) return !harmless.matches(action)
+            val kind = kindOf(tool) ?: return !harmless.matches(action)
             return kind !in everyday
         }
         val given = args.strings("domain") + listOfNotNull(args.str("domain"))
@@ -49,12 +48,40 @@ object HomeRisk {
 
     fun asks(domain: String) = domain !in everyday
 
+    /** What to ask before using a tool, and the kinds of device it acts on. */
+    fun of(
+        tool: String,
+        args: JsonObject,
+        domains: Map<String, String>,
+        title: String? = null,
+    ) =
+        Risk(
+            question(tool, args, domains, title),
+            (args.strings("domain") +
+                    listOfNotNull(
+                        args.str("domain"),
+                        domains.of(args.str("name")),
+                        kindOf(tool),
+                    ))
+                .toSet(),
+        )
+
+    /** The kind of device a tool is for, or null when it is for any or unknown. */
+    private fun kindOf(tool: String) =
+        tool.substringBefore(SEPARATOR, "").takeUnless { it.isEmpty() || it in general }
+
     /** The name of a tool without its integration. */
     fun actionOf(tool: String) = tool.substringAfter(SEPARATOR)
 
     private fun Map<String, String>.of(name: String?) = this[name?.trim()?.lowercase()]
 
-    fun question(tool: String, args: JsonObject, domains: Map<String, String>): String {
+    /** Names the action. [title] is what Home Assistant calls the tool, if it says. */
+    fun question(
+        tool: String,
+        args: JsonObject,
+        domains: Map<String, String>,
+        title: String? = null,
+    ): String {
         val name = args.str("name")
         val domain = args.strings("domain").firstOrNull() ?: args.str("domain") ?: domains.of(name)
         val action = actionOf(tool)
@@ -67,12 +94,14 @@ object HomeRisk {
                 domain == "script" || domain == "scene" -> "Run"
                 else -> if (on) "Turn on" else "Turn off"
             }
+                ?: title
                 ?: action
                     .removePrefix("Hass")
                     .replace('_', ' ')
                     .replace(Regex("(?<=[a-z])(?=[A-Z])"), " ")
                     .lowercase()
                     .replaceFirstChar { it.uppercase() }
+        if (kindOf(tool) == "script") return "Run “$verb”?"
         return "$verb ${listOfNotNull(name ?: domain?.replace('_', ' '), args.str("area")).joinToString(", ")}"
             .trim() + "?"
     }

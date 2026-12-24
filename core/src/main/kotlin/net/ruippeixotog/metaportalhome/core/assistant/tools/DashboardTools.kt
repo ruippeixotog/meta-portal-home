@@ -87,8 +87,8 @@ fun dashboardTools(home: HomeSource): List<Tool> {
                     action == "turn_on" || action == "turn_off" -> action to emptyMap()
                     else -> return@Tool failure("${e.name} can't do that")
                 }
-            if (HomeRisk.asks(e.domain) && !ask.allowed("Run ${e.name}?"))
-                return@Tool failure("The person did not allow it")
+            if (HomeRisk.asks(e.domain) && !ask.allowed(Risk("Run ${e.name}?", setOf(e.domain))))
+                return@Tool refused()
             try {
                 val (_, undo) = undoable(home) { home.call(e.domain, service, e.id, data) }
                 success("done", undo)
