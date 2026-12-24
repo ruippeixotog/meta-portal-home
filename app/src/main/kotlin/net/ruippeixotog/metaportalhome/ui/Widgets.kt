@@ -8,11 +8,15 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.runtime.*
@@ -38,13 +42,18 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import kotlin.math.ceil
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -84,122 +93,207 @@ private fun SignInCard(source: String, modifier: Modifier) {
     val signIn = LocalSignIn.current
     val error by engine.login.error.collectAsState()
     Card(modifier, { signIn(source) }) {
-        Column(
+        val title = engine.config.sources.getValue(source).title
+        val centered = Type.label.copy(textAlign = TextAlign.Center)
+        FirstFit(
+            listOf(
+                {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Words("Sign in", Type.title)
+                        Words(title, centered, soft, lines = 2)
+                        error
+                            ?.takeIf { it.first == source }
+                            ?.let {
+                                Words(it.second, centered, LocalPalette.current.bad, lines = 3)
+                            }
+                    }
+                },
+                { Words("Sign in to $title", centered, lines = 3) },
+            ),
             Modifier.align(Alignment.Center),
-            Arrangement.spacedBy(6.dp),
-            Alignment.CenterHorizontally,
-        ) {
-            Words("Sign in", Type.title)
-            Words(
-                engine.config.sources.getValue(source).title,
-                Type.label.copy(textAlign = TextAlign.Center),
-                soft,
-                lines = 2,
-            )
-            error
-                ?.takeIf { it.first == source }
-                ?.let {
-                    Words(
-                        it.second,
-                        Type.label.copy(textAlign = TextAlign.Center),
-                        LocalPalette.current.bad,
-                        lines = 3,
-                    )
-                }
-        }
+        )
     }
 }
+
+private val DateType = type(26.sp, 500)
 
 @Composable
 fun ClockWidget(modifier: Modifier) {
     val now by rememberNow()
     BoxWithConstraints(modifier.padding(start = 8.dp), Alignment.CenterStart) {
-        val size = minOf(maxWidth.value * 0.31f, maxHeight.value * 0.62f).sp
+        val dated = maxHeight > 72.dp
+        val room = maxHeight - if (dated) linesHeight(DateType) else 0.dp
+        // The digits' line is 1.2 times their size.
+        val size =
+            minOf(maxWidth.value * 0.31f, maxHeight.value * 0.62f, (room.value - 2) / 1.2f).sp
         Column {
             Words(now.toInstant().clock(), type(size, 500, 1f).copy(letterSpacing = (-3).sp))
-            Words(
-                now.toInstant().show("EEEE, d MMMM"),
-                type(26.sp, 500),
-                ink.copy(alpha = 0.82f),
-                Modifier.padding(start = 4.dp),
-            )
+            if (dated)
+                FirstFit(
+                    listOf("EEEE, d MMMM", "EEE, d MMMM", "EEE d MMM", "EEE d").map { format ->
+                        {
+                            Words(
+                                now.toInstant().show(format),
+                                DateType,
+                                ink.copy(alpha = 0.82f),
+                                Modifier.padding(start = 4.dp),
+                            )
+                        }
+                    },
+                )
         }
     }
+}
+
+/** The ways to show the weather now, from the largest. */
+private enum class NowSize(
+    val art: Dp,
+    val degrees: Int,
+    val beside: Boolean = false,
+    val label: Boolean = true,
+) {
+    WIDE(104.dp, 72, beside = true),
+    COMPACT(72.dp, 54, beside = true),
+    STACKED(72.dp, 54),
+    SMALL(52.dp, 42),
+    BARE(52.dp, 42, label = false),
+    TINY(36.dp, 32, label = false),
+    ROW(40.dp, 32, beside = true, label = false),
 }
 
 @Composable
 private fun WeatherWidget(w: WidgetConfig.Weather, modifier: Modifier) {
     val open = LocalOpen.current
     val report = weather(w.source)
-    val now = report?.now
     val hours = report?.hours.orEmpty()
     val days = report?.days.orEmpty()
     Card(modifier, { open(Detail.Weather(w.source, w.name ?: "Weather")) }, 24.dp) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
-            val tall = maxHeight > 260.dp
-            val taller = maxHeight > 325.dp
-            val count = (maxWidth / 74.dp).toInt().coerceIn(3, 8)
-            Column(Modifier.fillMaxSize(), Arrangement.SpaceBetween) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    if (now != null) WeatherArt(now.sky, 104.dp, night = now.night)
-                    Spacer(Modifier.width(20.dp))
+            val hourCount = (((maxWidth - 54.dp) / 78.dp).roundToInt() + 1).coerceIn(1, 8)
+            val dayCount = ((maxWidth + 8.dp) / 112.dp).toInt().coerceIn(1, 6)
+            // More of the forecast matters more than a large view of the weather now.
+            val forecasts =
+                listOf(true to true, true to false, false to true, false to false).filter {
+                    (hourly, daily) ->
+                    (!hourly || hours.isNotEmpty()) && (!daily || days.size > 1)
+                }
+            FirstFit(
+                forecasts.flatMap { (hourly, daily) ->
+                    NowSize.entries.map { size ->
+                        {
+                            Column(Modifier.fillMaxSize(), Arrangement.SpaceBetween) {
+                                WeatherNow(report, size)
+                                if (hourly) WeatherHours(hours, hourCount)
+                                if (daily) WeatherDays(days, dayCount)
+                            }
+                        }
+                    }
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun WeatherNow(report: WeatherReport?, size: NowSize) {
+    val now = report?.now
+    val today = report?.days?.firstOrNull()
+    val range: @Composable () -> Unit = {
+        today?.let { Words("${degrees(it.high)}  ${degrees(it.low)}", Type.body, soft) }
+    }
+    Column(Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            if (now != null) WeatherArt(now.sky, size.art, night = now.night)
+            Spacer(Modifier.width(size.art * 0.19f))
+            Words(
+                now?.let { degrees(it.temperature) } ?: "—",
+                Type.display.copy(
+                    fontSize = size.degrees.sp,
+                    lineHeight = (size.degrees + 2).sp,
+                ),
+            )
+            if (size.beside)
+                Column(
+                    Modifier.weight(1f).padding(start = 12.dp),
+                    Arrangement.spacedBy(3.dp),
+                    Alignment.End,
+                ) {
+                    if (size.label) Words(now?.sky?.label ?: "", Type.title)
+                    range()
+                }
+        }
+        if (!size.beside)
+            Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+                if (size.label)
                     Words(
-                        now?.let { degrees(it.temperature) } ?: "—",
-                        Type.display.copy(fontSize = 72.sp, lineHeight = 74.sp),
+                        now?.sky?.label ?: "",
+                        Type.title,
+                        modifier = Modifier.padding(end = 8.dp),
                     )
-                    Column(Modifier.weight(1f), Arrangement.spacedBy(3.dp), Alignment.End) {
-                        Words(now?.sky?.label ?: "", Type.title)
-                        days.firstOrNull()?.let { d ->
-                            Words("${degrees(d.high)}  ${degrees(d.low)}", Type.body, soft)
-                        }
-                    }
+                range()
+            }
+    }
+}
+
+@Composable
+private fun WeatherHours(hours: List<WeatherReport.Hour>, count: Int) =
+    Row(Modifier.fillMaxWidth().padding(top = 12.dp), Arrangement.SpaceBetween) {
+        hours
+            .filter { it.time > Instant.now() }
+            .take(count)
+            .forEach { h ->
+                Column(
+                    Modifier.width(54.dp),
+                    Arrangement.spacedBy(6.dp),
+                    Alignment.CenterHorizontally,
+                ) {
+                    Words(h.time.clock().take(2), Type.label, soft)
+                    WeatherArt(h.sky, 40.dp, night = h.night)
+                    Words(degrees(h.temperature), Type.title)
+                    val chance = h.rainChance ?: 0
+                    Words(
+                        if (chance >= 10) "$chance%" else " ",
+                        type(14.sp, 600),
+                        LocalPalette.current.blue,
+                    )
                 }
-                if (tall && hours.isNotEmpty()) {
-                    Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
-                        hours
-                            .filter { it.time > Instant.now() }
-                            .take(count)
-                            .forEach { h ->
-                                Column(
-                                    Modifier.width(54.dp),
-                                    Arrangement.spacedBy(6.dp),
-                                    Alignment.CenterHorizontally,
-                                ) {
-                                    Words(h.time.clock().take(2), Type.label, soft)
-                                    WeatherArt(h.sky, 40.dp, night = h.night)
-                                    Words(degrees(h.temperature), Type.title)
-                                    val chance = h.rainChance ?: 0
-                                    Words(
-                                        if (chance >= 10) "$chance%" else " ",
-                                        type(14.sp, 600),
-                                        LocalPalette.current.blue,
-                                    )
-                                }
-                            }
-                    }
+            }
+    }
+
+@Composable
+private fun WeatherDays(days: List<WeatherReport.Day>, count: Int) =
+    Row(Modifier.fillMaxWidth().padding(top = 12.dp), Arrangement.spacedBy(8.dp)) {
+        days.drop(1).take(count).forEach { d ->
+            Row(
+                Modifier.weight(1f)
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(LocalPalette.current.raised)
+                    .padding(vertical = 10.dp),
+                Arrangement.Center,
+                Alignment.CenterVertically,
+            ) {
+                WeatherArt(d.sky, 38.dp)
+                Column(Modifier.padding(start = 8.dp)) {
+                    Words(d.date.weekday(), type(15.sp, 600))
+                    Words("${degrees(d.high)} ${degrees(d.low)}", type(15.sp), soft)
                 }
-                if (taller && days.size > 1)
-                    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
-                        days.drop(1).take(4).forEach { d ->
-                            Row(
-                                Modifier.weight(1f)
-                                    .clip(RoundedCornerShape(18.dp))
-                                    .background(LocalPalette.current.raised)
-                                    .padding(vertical = 10.dp),
-                                Arrangement.Center,
-                                Alignment.CenterVertically,
-                            ) {
-                                WeatherArt(d.sky, 38.dp)
-                                Column(Modifier.padding(start = 8.dp)) {
-                                    Words(d.date.weekday(), type(15.sp, 600))
-                                    Words("${degrees(d.high)} ${degrees(d.low)}", type(15.sp), soft)
-                                }
-                            }
-                        }
-                    }
             }
         }
     }
+
+/** The name of a tile, and how it is under that. */
+@Composable
+private fun TileWords(
+    name: String,
+    detail: String? = null,
+    ink: Color = LocalPalette.current.ink,
+    soft: Color = LocalPalette.current.soft,
+) = Column {
+    Words(name, Type.title, ink, least = 14.sp)
+    if (detail != null) Words(detail, Type.body, soft, least = 14.sp)
 }
 
 @Composable
@@ -243,15 +337,13 @@ private fun LightWidget(w: WidgetConfig.Light, modifier: Modifier) {
             }
     val strong = if (p.dark) lerp(glow, p.amber, 0.25f) else lerp(glow, p.amber, 0.45f)
     val words: @Composable (Color, Color, Modifier) -> Unit = { title, detail, place ->
-        Box(place.fillMaxSize().padding(20.dp), Alignment.BottomStart) {
-            Column {
-                Words(name, Type.title, title)
-                Words(
-                    if (!on) "Off" else if (dimmable) "${(level * 100).roundToInt()}%" else "On",
-                    Type.body,
-                    detail,
-                )
-            }
+        Tile(place.edgePadding(20.dp), 56.dp, badge = { Spacer(Modifier.size(it)) }) {
+            TileWords(
+                name,
+                if (!on) "Off" else if (dimmable) "${(level * 100).roundToInt()}%" else "On",
+                title,
+                detail,
+            )
         }
     }
     Card(modifier.then(drag), { open(Detail.Light(w.source, w.entity, name)) }, 0.dp) {
@@ -291,18 +383,22 @@ private fun LightWidget(w: WidgetConfig.Light, modifier: Modifier) {
                 LitInk.copy(alpha = 0.75f),
                 Modifier.clearAndSetSemantics {}.clip({ litPart(it, shown) }, ClipOp.Intersect),
             )
-            Box(Modifier.padding(20.dp)) {
-                Badge(
-                    Icons.Rounded.Lightbulb,
-                    "Switch $name",
-                    false,
-                    p.amber,
-                    56.dp,
-                    if (on) strong else null,
-                ) {
-                    engine.light(w.source, w.entity, !on)
-                }
-            }
+            Tile(
+                Modifier.edgePadding(20.dp),
+                56.dp,
+                badge = {
+                    Badge(
+                        Icons.Rounded.Lightbulb,
+                        "Switch $name",
+                        false,
+                        p.amber,
+                        it,
+                        if (on) strong else null,
+                    ) {
+                        engine.light(w.source, w.entity, !on)
+                    }
+                },
+            )
         }
     }
 }
@@ -334,22 +430,21 @@ private fun SwitchWidget(w: WidgetConfig.Switch, modifier: Modifier) {
     val name = w.name ?: e?.name ?: ""
     val on = e?.isOn == true
     Card(modifier, { open(Detail.Switch(w.source, w)) }) {
-        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-            Badge(icon(w.icon, Icons.Rounded.Power), name, on, p.amber)
-            Toggle(on, "Switch $name") {
-                engine.call(w.source, w.entity, if (it) "turn_on" else "turn_off")
-            }
-        }
-        Column(Modifier.align(Alignment.BottomStart)) {
-            Words(name, Type.title)
-            Words(
+        Tile(
+            badge = { Badge(icon(w.icon, Icons.Rounded.Power), name, on, p.amber, it) },
+            control = {
+                Toggle(on, "Switch $name") {
+                    engine.call(w.source, w.entity, if (it) "turn_on" else "turn_off")
+                }
+            },
+        ) {
+            TileWords(
+                name,
                 (if (on) "On" else "Off") +
                     (power
                         ?.takeIf { it.available }
                         ?.reading()
                         ?.let { " · ${it.first} ${it.second}" } ?: ""),
-                Type.body,
-                soft,
             )
         }
     }
@@ -388,72 +483,152 @@ fun readingColor(e: Entity?): Color =
         }
     }
 
+/** How large a reading is, with the least width that suits it. */
+private enum class ReadingSize(
+    val value: TextStyle,
+    val unit: TextStyle,
+    val label: TextStyle,
+    val width: Dp = 0.dp,
+    /** The name goes on the value's line, before it. */
+    val line: Boolean = false,
+) {
+    LARGE(Type.number, Type.title, Type.label, 150.dp),
+    MEDIUM(type(28.sp, 500, 1.05f), Type.body, Type.label, 112.dp),
+    SMALL(type(22.sp, 500, 1.05f), type(15.sp, 500), type(14.sp, 500)),
+    LINE(type(17.sp, 500, 1.05f), type(13.sp, 500, 1.05f), type(14.sp, 500, 1.05f), line = true),
+}
+
+/** The least height of a reading's chart. */
+private val leastChart = 22.dp
+
+/** Readings of one size in a grid, whose rows are at least [least] high. */
+private class ReadingGrid(val size: ReadingSize, val across: Int, val least: Dp)
+
 @Composable
 private fun SensorsWidget(w: WidgetConfig.Sensors, modifier: Modifier) {
-    val open = LocalOpen.current
+    val items =
+        w.items.map { ref ->
+            val e = entity(w.source, ref.entity)
+            Triple(ref, e, ref.name ?: e?.name.orEmpty())
+        }
     Card(modifier, padding = 0.dp) {
-        Column(Modifier.fillMaxSize()) {
-            Words(
-                w.title,
-                Type.title,
-                modifier = Modifier.padding(start = 22.dp, top = 20.dp, end = 22.dp),
-            )
-            BoxWithConstraints(Modifier.fillMaxSize()) {
-                val across = (maxWidth / 150.dp).toInt().coerceIn(1, w.items.size.coerceAtMost(4))
-                Column(Modifier.fillMaxSize()) {
-                    w.items.chunked(across).forEach { row ->
-                        Row(Modifier.weight(1f).fillMaxWidth()) {
-                            row.forEach { ref ->
-                                val e = entity(w.source, ref.entity)
-                                val name = ref.name ?: e?.name.orEmpty()
-                                val (value, unit) = e?.reading() ?: ("—" to "")
-                                Box(
-                                    Modifier.weight(1f).fillMaxHeight().press {
-                                        open(Detail.Reading(w.source, ref.entity, name))
-                                    },
-                                ) {
-                                    if (e?.number != null)
-                                        BoxWithConstraints(Modifier.fillMaxSize()) {
-                                            if (maxHeight > 120.dp)
-                                                rememberHistory(w.source, ref.entity, 24)?.let {
-                                                    LineChart(
-                                                        it,
-                                                        readingColor(e),
-                                                        Modifier.align(Alignment.BottomCenter)
-                                                            .padding(
-                                                                start = 22.dp,
-                                                                end = 22.dp,
-                                                                bottom = 20.dp,
-                                                            )
-                                                            .fillMaxWidth()
-                                                            .fillMaxHeight(0.3f),
-                                                        calm = true,
-                                                    )
-                                                }
-                                        }
-                                    Column(Modifier.padding(start = 22.dp, top = 6.dp)) {
-                                        Row {
-                                            Words(
-                                                value,
-                                                Type.number,
-                                                modifier = Modifier.alignByBaseline(),
-                                            )
-                                            Words(
-                                                " $unit",
-                                                Type.title,
-                                                soft,
-                                                Modifier.alignByBaseline(),
-                                            )
-                                        }
-                                        Words(name, Type.label, soft)
-                                    }
-                                }
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val top = edge(20.dp)
+            val side = top + 2.dp
+            val grids =
+                ReadingSize.entries.map { size ->
+                    val readings = items.map { (_, e) -> e?.reading() ?: ("—" to "") }
+                    val value =
+                        textWidth(readings.map { it.first }, size.value) +
+                            textWidth(readings.map { " ${it.second}" }, size.unit)
+                    // A name can shrink a little.
+                    val name = textWidth(items.map { it.third }, size.label) * 0.9f
+                    val words = if (size.line) name + value + 6.dp else maxOf(name, value)
+                    val across = ((maxWidth - side) / maxOf(size.width, words + side)).toInt()
+                    ReadingGrid(
+                        size,
+                        across.coerceIn(1, items.size.coerceIn(1, 4)),
+                        if (size.line) linesHeight(size.value) + 2.dp
+                        else linesHeight(size.value, size.label) + 10.dp,
+                    )
+                }
+            fun rows(grid: ReadingGrid) = ceil(items.size / grid.across.toFloat()).toInt()
+            // The title gives way where it would push readings out of view.
+            val under = maxHeight - top - linesHeight(Type.title)
+            val titled = grids.last().let { it.least * rows(it) + 4.dp <= under }
+            val room = if (titled) under else maxHeight
+            // What stays free under the last row. A chart has its own padding.
+            fun spare(grid: ReadingGrid) = if (grid.size.line) 4.dp else 10.dp
+            fun charts(grid: ReadingGrid) =
+                !grid.size.line && (grid.least + leastChart + top) * rows(grid) <= room
+            // A chart matters more than the largest numbers, but not more than readable ones.
+            val grid =
+                grids.take(2).firstOrNull { charts(it) }
+                    ?: grids.firstOrNull { it.least * rows(it) + spare(it) <= room }
+                    ?: grids.last()
+            val free = if (charts(grid)) room else room - spare(grid)
+            val height = maxOf(free / rows(grid).coerceAtLeast(1), grid.least)
+            Column(Modifier.fillMaxSize()) {
+                if (titled)
+                    Words(
+                        w.title,
+                        Type.title,
+                        modifier = Modifier.padding(start = side, top = top, end = side),
+                    )
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    items.chunked(grid.across).forEach { row ->
+                        Row(Modifier.height(height).fillMaxWidth()) {
+                            row.forEach { (ref, e, name) ->
+                                Reading(
+                                    w.source,
+                                    ref.entity,
+                                    e,
+                                    name,
+                                    grid.size,
+                                    side,
+                                    // The chart takes what the words leave, if that is enough.
+                                    minOf(
+                                            (height - top) * 0.3f,
+                                            height - grid.least - top,
+                                        )
+                                        .takeIf { it >= leastChart },
+                                    Modifier.weight(1f).fillMaxHeight(),
+                                )
                             }
-                            repeat(across - row.size) { Spacer(Modifier.weight(1f)) }
+                            repeat(grid.across - row.size) { Spacer(Modifier.weight(1f)) }
                         }
                     }
                 }
             }
+        }
+    }
+}
+
+/** One reading, over the last day's history when there is a [chart] height. */
+@Composable
+private fun Reading(
+    source: String,
+    entity: String,
+    e: Entity?,
+    name: String,
+    size: ReadingSize,
+    side: Dp,
+    chart: Dp?,
+    modifier: Modifier,
+) {
+    val open = LocalOpen.current
+    val (value, unit) = e?.reading() ?: ("—" to "")
+    val number: @Composable () -> Unit = {
+        Row {
+            Words(value, size.value, modifier = Modifier.alignByBaseline())
+            if (unit.isNotEmpty()) Words(" $unit", size.unit, soft, Modifier.alignByBaseline())
+        }
+    }
+    Box(modifier.press { open(Detail.Reading(source, entity, name)) }) {
+        if (size.line)
+            return@Box Row(
+                Modifier.fillMaxSize().padding(horizontal = side),
+                Arrangement.spacedBy(6.dp),
+                Alignment.CenterVertically,
+            ) {
+                Words(name, size.label, soft, Modifier.weight(1f), least = 11.sp)
+                number()
+            }
+        if (e?.number != null && chart != null)
+            rememberHistory(source, entity, 24)?.let {
+                LineChart(
+                    it,
+                    readingColor(e),
+                    Modifier.align(Alignment.BottomCenter)
+                        .padding(start = side, end = side, bottom = side - 2.dp)
+                        .fillMaxWidth()
+                        .height(chart),
+                    calm = true,
+                )
+            }
+        Column(Modifier.padding(start = side, top = 6.dp)) {
+            number()
+            Words(name, size.label, soft, least = 12.sp)
         }
     }
 }
@@ -520,46 +695,127 @@ private fun ClimateWidget(w: WidgetConfig.Climate, modifier: Modifier) {
             label = "target",
         )
     val color = climateColor(e)
+    val state = e?.let { hvacName(it.attributes.str("hvac_action") ?: it.state) } ?: ""
+    val current = e?.attributes?.num("current_temperature")?.let { "Now ${amount(it)}°" }
+    val goal = target?.let { amount(it) + "°" } ?: "—"
+    val cooler: @Composable (Dp) -> Unit = {
+        Badge(Icons.Rounded.Remove, "Cooler", false, p.amber, it) { change(-1) }
+    }
+    val warmer: @Composable (Dp) -> Unit = {
+        Badge(Icons.Rounded.Add, "Warmer", false, p.amber, it) { change(1) }
+    }
     Card(modifier, { open(Detail.Climate(w.source, w.entity, name)) }) {
-        Column(Modifier.fillMaxSize()) {
-            Words(name, Type.title)
-            Words(
-                e?.let { hvacName(it.attributes.str("hvac_action") ?: it.state) } ?: "",
-                Type.body,
-                soft,
-            )
-            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), Alignment.Center) {
-                val size = minOf(maxWidth, maxHeight + 20.dp)
-                Canvas(Modifier.size(size)) {
-                    val stroke = Stroke(14.dp.toPx(), cap = StrokeCap.Round)
-                    val inset = 12.dp.toPx()
-                    val box = Size(this.size.width - 2 * inset, this.size.height - 2 * inset)
-                    drawArc(p.track, 145f, 250f, false, Offset(inset, inset), box, style = stroke)
-                    if (e?.state != "off" && at > 0f)
-                        drawArc(
-                            color,
-                            145f,
-                            250f * at,
-                            false,
-                            Offset(inset, inset),
-                            box,
-                            style = stroke,
-                        )
-                }
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Words(
-                        target?.let { amount(it) + "°" } ?: "—",
-                        Type.display.copy(fontSize = 52.sp, lineHeight = 54.sp),
-                    )
-                    e?.attributes?.num("current_temperature")?.let {
-                        Words("Now ${amount(it)}°", Type.label, soft)
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val words = linesHeight(Type.title, Type.body)
+            // On a narrow tile the buttons leave room for the temperature between them.
+            val button = minOf(52.dp, (maxWidth - 46.dp) / 2)
+            // The dial goes above the buttons or between them, wherever it is larger.
+            val above = minOf(maxWidth, (maxHeight - words - button) / DIAL_HEIGHT)
+            val between = minOf(maxWidth - (button + 8.dp) * 2, (maxHeight - words) / DIAL_HEIGHT)
+            val dial = maxOf(above, between)
+            val beside = maxHeight - words - 4.dp
+            val tall = maxHeight
+            val wide = maxWidth
+            // One row has room for the name beside the buttons only when it is wide.
+            val named = wide >= 220.dp
+            when {
+                dial >= 104.dp -> {
+                    Column {
+                        Words(name, Type.title, least = 16.sp)
+                        Words(state, Type.body, soft)
+                    }
+                    Box(
+                        Modifier.fillMaxSize()
+                            .padding(top = words, bottom = if (above >= between) button else 0.dp),
+                        Alignment.Center,
+                    ) {
+                        Dial(dial, if (e?.state == "off") 0f else at, color, goal, current)
+                    }
+                    Row(
+                        Modifier.fillMaxWidth().align(Alignment.BottomCenter),
+                        Arrangement.SpaceBetween,
+                    ) {
+                        cooler(button)
+                        warmer(button)
                     }
                 }
+                beside >= 36.dp -> {
+                    val both = listOfNotNull(state, current).joinToString(" · ")
+                    val fits = textWidth(listOf(both), Type.body.copy(fontSize = 14.sp)) <= wide
+                    TileWords(name, if (fits) both else current)
+                    Goal(
+                        goal,
+                        minOf(button, beside),
+                        Modifier.align(Alignment.BottomCenter),
+                        (beside.value * 0.6f).coerceIn(42f, 52f),
+                        cooler,
+                        warmer,
+                    )
+                }
+                else ->
+                    Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+                        if (named) Box(Modifier.weight(1f)) { TileWords(name, current ?: state) }
+                        Goal(
+                            goal,
+                            minOf(button, tall, if (named) (wide / 2 - 46.dp) / 2 else button),
+                            Modifier.weight(1f),
+                            42f,
+                            cooler,
+                            warmer,
+                        )
+                    }
             }
-            Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
-                Badge(Icons.Rounded.Remove, "Cooler", false, p.amber) { change(-1) }
-                Badge(Icons.Rounded.Add, "Warmer", false, p.amber) { change(1) }
-            }
+        }
+    }
+}
+
+/** The target temperature between its two buttons. */
+@Composable
+private fun Goal(
+    goal: String,
+    button: Dp,
+    modifier: Modifier,
+    size: Float,
+    cooler: @Composable (Dp) -> Unit,
+    warmer: @Composable (Dp) -> Unit,
+) =
+    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        cooler(button)
+        Words(
+            goal,
+            type(size.sp, 400, 1f).copy(textAlign = TextAlign.Center),
+            modifier = Modifier.weight(1f).padding(horizontal = 4.dp),
+            least = 18.sp,
+        )
+        warmer(button)
+    }
+
+/** The height of a dial's open circle, as a share of its width. */
+private const val DIAL_HEIGHT = 0.82f
+
+/** A dial filled up to [at], from 0 to 1, around the target temperature. */
+@Composable
+private fun Dial(width: Dp, at: Float, color: Color, goal: String, current: String?) {
+    val track = LocalPalette.current.track
+    val line = minOf(14.dp, width * 0.09f)
+    Box(Modifier.size(width, width * DIAL_HEIGHT), Alignment.Center) {
+        Canvas(Modifier.fillMaxSize()) {
+            val stroke = Stroke(line.toPx(), cap = StrokeCap.Round)
+            val inset = 12.dp.toPx()
+            val side = size.width - 2 * inset
+            val from = Offset(inset, inset)
+            drawArc(track, 145f, 250f, false, from, Size(side, side), style = stroke)
+            if (at > 0f)
+                drawArc(color, 145f, 250f * at, false, from, Size(side, side), style = stroke)
+        }
+        Column(
+            Modifier.offset(y = width * (1 - DIAL_HEIGHT) / 2),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            val size = minOf(52f, width.value * 0.27f)
+            Words(goal, Type.display.copy(fontSize = size.sp, lineHeight = (size + 2).sp))
+            if (current != null)
+                Words(current, type(minOf(16f, width.value * 0.1f).coerceAtLeast(12f).sp), soft)
         }
     }
 }
@@ -593,37 +849,40 @@ private fun MediaWidget(w: WidgetConfig.Media, modifier: Modifier) {
     val active = e?.isOn == true
     val art = rememberPicture(w.source, e?.attributes?.str("entity_picture").takeIf { active })
     Card(modifier, { open(Detail.Media(w.source, w.entity, name)) }) {
-        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
-            if (art != null)
-                Image(
-                    art,
-                    null,
-                    Modifier.size(72.dp).clip(RoundedCornerShape(16.dp)),
-                    contentScale = ContentScale.Crop,
-                )
-            else Badge(icon("tv", Icons.Rounded.Tv), name, active, p.blue, 56.dp)
-            if (active)
-                Badge(
-                    if (e?.state == "playing") Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                    "Play or pause",
-                    false,
-                    p.blue,
-                    56.dp,
-                ) {
-                    engine.call(w.source, w.entity, "media_play_pause")
-                }
-            else
-                Badge(Icons.Rounded.PowerSettingsNew, "Turn on $name", false, p.blue, 56.dp) {
-                    engine.call(w.source, w.entity, "turn_on")
-                }
-        }
-        Column(Modifier.align(Alignment.BottomStart)) {
-            Words(if (active) title ?: name else name, Type.title)
-            Words(
+        Tile(
+            icon = if (art != null) 72.dp else 56.dp,
+            badge = {
+                if (art != null)
+                    Image(
+                        art,
+                        null,
+                        Modifier.size(it).clip(RoundedCornerShape(it * 0.22f)),
+                        contentScale = ContentScale.Crop,
+                    )
+                else Badge(icon("tv", Icons.Rounded.Tv), name, active, p.blue, it)
+            },
+            control = {
+                val size = minOf(it, 56.dp)
+                if (active)
+                    Badge(
+                        if (e?.state == "playing") Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                        "Play or pause",
+                        false,
+                        p.blue,
+                        size,
+                    ) {
+                        engine.call(w.source, w.entity, "media_play_pause")
+                    }
+                else
+                    Badge(Icons.Rounded.PowerSettingsNew, "Turn on $name", false, p.blue, size) {
+                        engine.call(w.source, w.entity, "turn_on")
+                    }
+            },
+        ) {
+            TileWords(
+                if (active) title ?: name else name,
                 if (active) e.attributes.str("media_artist") ?: if (title != null) name else "On"
                 else "Off",
-                Type.body,
-                soft,
             )
         }
     }
@@ -656,13 +915,19 @@ private fun ActionWidget(w: WidgetConfig.Action, modifier: Modifier) {
             ran++
         },
     ) {
-        Badge(
-            if (done) Icons.Rounded.Check else icon(w.icon, Icons.Rounded.AutoAwesome),
-            name,
-            done,
-            p.good,
-        )
-        Words(name, Type.title, modifier = Modifier.align(Alignment.BottomStart))
+        Tile(
+            badge = {
+                Badge(
+                    if (done) Icons.Rounded.Check else icon(w.icon, Icons.Rounded.AutoAwesome),
+                    name,
+                    done,
+                    p.good,
+                    it,
+                )
+            },
+        ) {
+            TileWords(name)
+        }
     }
 }
 
@@ -715,55 +980,130 @@ fun RateBars(rates: List<Rate>, chosen: Rate?, modifier: Modifier) {
     }
 }
 
+/** The times under the bars, every four hours or as often as they fit. */
 @Composable
 fun RateHours(rates: List<Rate>) =
-    Row(Modifier.fillMaxWidth().height(28.dp), verticalAlignment = Alignment.Bottom) {
-        rates.chunked(8).forEach { part ->
-            Box(Modifier.weight(part.size.toFloat())) {
-                if (part.size > 3) Words(part.first().start.clock(), type(14.sp, 500), soft)
+    Layout(
+        {
+            rates.chunked(8).forEach { part ->
+                Words(part.first().start.clock(), type(14.sp, 500), soft)
+            }
+        },
+        Modifier.fillMaxWidth().height(28.dp),
+    ) { labels, constraints ->
+        val times = labels.map { it.measure(Constraints()) }
+        val width = if (constraints.hasBoundedWidth) constraints.maxWidth else 0
+        val height = if (constraints.hasBoundedHeight) constraints.maxHeight else 0
+        layout(width, height) {
+            if (times.isEmpty()) return@layout
+            val slot = width * 8f / rates.size
+            val every = ceil((times.maxOf { it.width } + 6.dp.toPx()) / slot).toInt()
+            times.forEachIndexed { i, time ->
+                val x = (i * slot).roundToInt()
+                if (i % every == 0 && x + time.width <= width) time.place(x, height - time.height)
             }
         }
     }
+
+/** The ways to show the price now and the cheapest hours, from the largest. */
+private enum class PriceSize(
+    val value: TextStyle,
+    val unit: TextStyle = Type.title,
+    val low: TextStyle = Type.body,
+    val beside: Boolean = false,
+    val average: Boolean = false,
+    /** Everything on one line, without the title. */
+    val row: Boolean = false,
+) {
+    LARGE(Type.display, beside = true, average = true),
+    COMPACT(Type.number, beside = true),
+    STACKED(Type.number),
+    ROW(type(28.sp, 500, 1.05f), Type.body, type(13.sp, 500), row = true),
+    SMALL(type(28.sp, 500, 1.05f), Type.body, type(13.sp, 500)),
+}
 
 @Composable
 private fun RatesWidget(w: WidgetConfig.EnergyRates, modifier: Modifier) {
     val open = LocalOpen.current
     val rates = rememberRates(w)
     Card(modifier, { open(Detail.Rates(w)) }, 24.dp) {
-        Column(Modifier.fillMaxSize()) {
-            Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.Top) {
-                Column {
-                    Words(w.title, Type.title)
-                    Row {
-                        Words(
-                            rates.firstOrNull()?.let { amount(it.pence) } ?: "—",
-                            Type.display,
-                            modifier = Modifier.alignByBaseline(),
-                        )
-                        Words(
-                            "p now",
-                            Type.title,
-                            soft,
-                            Modifier.alignByBaseline().padding(start = 4.dp),
-                        )
+        FirstFit(
+            listOf(true to true, true to false, false to false).flatMap { (bars, hours) ->
+                PriceSize.entries
+                    .filter { !it.row || !bars }
+                    .map { size ->
+                        {
+                            Column(Modifier.fillMaxSize()) {
+                                RateNow(w.title, rates, size)
+                                if (bars) {
+                                    Spacer(Modifier.height(if (size.average) 20.dp else 10.dp))
+                                    RateBars(
+                                        rates,
+                                        null,
+                                        Modifier.weight(1f)
+                                            .heightIn(
+                                                min = if (hours || size.average) 40.dp else 28.dp,
+                                            )
+                                            .fillMaxWidth(),
+                                    )
+                                }
+                                if (hours) RateHours(rates)
+                            }
+                        }
                     }
-                }
-                cheapest(rates)?.let { (start, price) ->
-                    Column(horizontalAlignment = Alignment.End) {
-                        Words("Cheapest", Type.label, soft)
-                        Words(
-                            "${start.clock()}–${start.plusSeconds(7200).clock()}",
-                            Type.title,
-                            LocalPalette.current.good,
-                        )
-                        Words("${amount(price)}p average", Type.label, soft)
-                    }
-                }
-            }
-            Spacer(Modifier.height(20.dp))
-            RateBars(rates, null, Modifier.weight(1f).fillMaxWidth())
-            RateHours(rates)
+            },
+        )
+    }
+}
+
+@Composable
+private fun RateNow(title: String, rates: List<Rate>, size: PriceSize) {
+    val good = LocalPalette.current.good
+    val cheapest = cheapest(rates)
+    val times = cheapest?.let { (start) -> "${start.clock()}–${start.plusSeconds(7200).clock()}" }
+    val price: @Composable () -> Unit = {
+        Row {
+            Words(
+                rates.firstOrNull()?.let { amount(it.pence) } ?: "—",
+                size.value,
+                modifier = Modifier.alignByBaseline(),
+            )
+            Words(
+                "p now",
+                size.unit,
+                soft,
+                Modifier.alignByBaseline().padding(start = 4.dp),
+            )
         }
+    }
+    val low: @Composable () -> Unit = {
+        if (times != null)
+            Row {
+                Words("Low ", size.low, soft)
+                Words(times, size.low, good)
+            }
+    }
+    if (size.row)
+        return Row(
+            Modifier.fillMaxSize(),
+            Arrangement.spacedBy(12.dp),
+            Alignment.CenterVertically,
+        ) {
+            price()
+            low()
+        }
+    Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.Top) {
+        Column {
+            Words(title, Type.title)
+            price()
+            if (!size.beside) low()
+        }
+        if (times != null && size.beside)
+            Column(Modifier.padding(start = 12.dp), horizontalAlignment = Alignment.End) {
+                Words("Cheapest", Type.label, soft)
+                Words(times, Type.title, good)
+                if (size.average) Words("${amount(cheapest.second)}p average", Type.label, soft)
+            }
     }
 }
 
@@ -859,7 +1199,7 @@ private fun AllDayRow(e: CalendarEvent) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Dot(e.color, 9.dp)
-        Words(e.title, type(17.sp, 500), soft, Modifier.padding(start = 12.dp))
+        Words(e.title, type(17.sp, 500), soft, Modifier.padding(start = 12.dp), least = 14.sp)
     }
 }
 
@@ -877,7 +1217,7 @@ private fun AllDay(e: CalendarEvent, modifier: Modifier = Modifier) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Dot(e.color, 8.dp)
-        Words(e.title, type(15.sp, 500), soft, Modifier.padding(start = 8.dp))
+        Words(e.title, type(15.sp, 500), soft, Modifier.padding(start = 8.dp), least = 13.sp)
     }
 }
 
@@ -906,10 +1246,15 @@ private fun EventRow(e: CalendarEvent, now: Instant) {
                 else "${e.start.clock()} – ${e.end.clock()}",
                 Type.label,
                 soft,
+                least = 13.sp,
             )
         }
     }
 }
+
+/** The least width of a day in which most words of a title fit on a line. */
+private val dayWidth = 124.dp
+private val dayGap = 6.dp
 
 @Composable
 private fun WeekView(
@@ -922,72 +1267,118 @@ private fun WeekView(
     val open = LocalOpen.current
     val p = LocalPalette.current
     Card(modifier, padding = 12.dp) {
-        Row(Modifier.fillMaxSize(), Arrangement.spacedBy(6.dp)) {
-            for (i in 0L..6L) {
-                val day = today.plusDays(i)
-                val start = day.atStartOfDay(zone).toInstant()
-                Column(
-                    Modifier.weight(1f)
-                        .fillMaxHeight()
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(if (i == 0L) p.raised else Color.Transparent)
-                        .padding(8.dp),
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val seventh = (maxWidth - dayGap * 6) / 7
+            val scrolls = seventh < dayWidth
+            // When the days scroll, the last one in view is cut in half to show that there are
+            // more.
+            val inView = ((maxWidth + dayGap) / (dayWidth + dayGap) - 0.5f).toInt() + 0.5f
+            val width = (maxWidth - dayGap * inView.toInt()) / inView
+            Row(
+                if (scrolls) Modifier.fillMaxHeight().horizontalScroll(rememberScrollState())
+                else Modifier.fillMaxSize(),
+                Arrangement.spacedBy(dayGap),
+            ) {
+                for (i in 0L..6L) Box(
+                    (if (scrolls) Modifier.width(width) else Modifier.weight(1f)).fillMaxHeight(),
                 ) {
-                    Words(
-                        if (i == 0L) "Today" else start.show("EEE"),
-                        Type.label,
-                        soft,
-                        Modifier.padding(start = 6.dp, top = 6.dp),
-                    )
-                    Words(
-                        start.show("d"),
-                        Type.number,
-                        modifier = Modifier.padding(start = 6.dp, bottom = 12.dp),
-                    )
-                    LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(events.orEmpty().filter { it.on(day, zone) }) { e ->
-                            if (e.allDay) return@items AllDay(e, Modifier.fillMaxWidth())
-                            val color = Color(e.color)
-                            Column(
-                                Modifier.fillMaxWidth()
-                                    .press { open(Detail.Event(e)) }
-                                    .graphicsLayer { alpha = if (e.end < now) 0.45f else 1f }
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(color.copy(alpha = if (p.dark) 0.24f else 0.3f))
-                                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                            ) {
-                                Words(
-                                    if (e.start < start) "Until ${e.end.clock()}"
-                                    else e.start.clock(),
-                                    type(15.sp, 600),
-                                    soft,
-                                )
-                                Words(e.title, type(17.sp, 600, 1.18f), lines = 3)
-                            }
-                        }
-                    }
+                    WeekDay(today.plusDays(i), i == 0L, events.orEmpty(), now)
+                    if (i == if (scrolls) 0L else 6L)
+                        ChooseCalendars(w, Modifier.align(Alignment.TopEnd).padding(4.dp))
                 }
             }
         }
-        ChooseCalendars(w, Modifier.align(Alignment.TopEnd).padding(4.dp))
     }
 }
+
+@Composable
+private fun WeekDay(day: LocalDate, today: Boolean, events: List<CalendarEvent>, now: Instant) {
+    val open = LocalOpen.current
+    val p = LocalPalette.current
+    val start = day.atStartOfDay(zone).toInstant()
+    Column(
+        Modifier.fillMaxSize()
+            .clip(RoundedCornerShape(20.dp))
+            .background(if (today) p.raised else Color.Transparent)
+            .padding(8.dp),
+    ) {
+        Words(
+            if (today) "Today" else start.show("EEE"),
+            Type.label,
+            soft,
+            Modifier.padding(start = 6.dp, top = 6.dp),
+        )
+        Words(
+            start.show("d"),
+            Type.number,
+            modifier = Modifier.padding(start = 6.dp, bottom = 12.dp),
+        )
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(events.filter { it.on(day, zone) }) { e ->
+                if (e.allDay) return@items AllDay(e, Modifier.fillMaxWidth())
+                val color = Color(e.color)
+                Column(
+                    Modifier.fillMaxWidth()
+                        .press { open(Detail.Event(e)) }
+                        .graphicsLayer { alpha = if (e.end < now) 0.45f else 1f }
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(color.copy(alpha = if (p.dark) 0.24f else 0.3f))
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                ) {
+                    Words(
+                        if (e.start < start) "Until ${e.end.clock()}" else e.start.clock(),
+                        type(15.sp, 600),
+                        soft,
+                    )
+                    Words(e.title, type(17.sp, 600, 1.18f), lines = 3)
+                }
+            }
+        }
+    }
+}
+
+private val QuoteType = type(19.sp, 600)
+private val ChangeType = type(16.sp, 600)
+private val quoteGap = 14.dp
 
 @Composable
 private fun StocksWidget(w: WidgetConfig.Stocks, modifier: Modifier) {
     val open = LocalOpen.current
     val p = LocalPalette.current
     val quotes by LocalEngine.current.source<StockBoard>(w.source).quotes.collectAsState()
+    val names = w.symbols.map { it.name ?: quotes[it.symbol]?.name ?: it.symbol }
+    val prices =
+        w.symbols.map { s -> quotes[s.symbol]?.let { money(it.price, it.currency) } ?: "—" }
+    val changes = w.symbols.map { s -> quotes[s.symbol]?.let { percent(it.percent) } ?: "" }
     Card(modifier, padding = 0.dp) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
-            val small = maxHeight < 230.dp
-            val chart = if (maxWidth > 340.dp) 96.dp else 62.dp
+            val top = edge(20.dp)
+            val heading = linesHeight(Type.title) + 8.dp
+            val share = (maxHeight - top * 2 - heading) / w.symbols.size.coerceAtLeast(1)
+            val small = maxHeight < 230.dp && share < 56.dp
             val row =
-                if (small) ((maxHeight - 20.dp) / w.symbols.size).coerceIn(60.dp, 82.dp) else 82.dp
+                if (small)
+                    ((maxHeight - 20.dp) / w.symbols.size.coerceAtLeast(1)).coerceIn(48.dp, 82.dp)
+                else share.coerceIn(56.dp, 82.dp)
+            val priceWidth = maxOf(84.dp, textWidth(prices, QuoteType))
+            val nameWidth = textWidth(names, QuoteType)
+            // The space in a row for the name and the chart. A name can shrink to give the chart
+            // room, and without room for either the price goes under the name.
+            val room = maxWidth - 44.dp - priceWidth - quoteGap
+            val stacked = room < minOf(nameWidth * 0.8f, 90.dp)
+            // How much a price and its change shrink to share a line.
+            val line = textWidth(prices, Type.body) + textWidth(changes, ChangeType)
+            val shrink = if (stacked) minOf(1f, (maxWidth - 52.dp) / line) else 1f
+            val chart =
+                listOf(1f, 0.85f)
+                    .map { room - quoteGap - nameWidth * it }
+                    .firstOrNull { it >= 32.dp }
+                    ?.coerceAtMost(if (maxWidth > 340.dp) 96.dp else 62.dp)
+                    ?.takeIf { !stacked }
             LazyColumn(
                 Modifier.fillMaxSize(),
                 contentPadding =
-                    PaddingValues(horizontal = 12.dp, vertical = if (small) 10.dp else 20.dp),
+                    PaddingValues(horizontal = 12.dp, vertical = if (small) 10.dp else top),
                 verticalArrangement = if (small) Arrangement.Center else Arrangement.Top,
             ) {
                 if (!small)
@@ -998,34 +1389,63 @@ private fun StocksWidget(w: WidgetConfig.Stocks, modifier: Modifier) {
                             modifier = Modifier.padding(start = 10.dp, bottom = 8.dp),
                         )
                     }
-                items(w.symbols) { ref ->
+                itemsIndexed(w.symbols) { i, ref ->
                     val q = quotes[ref.symbol]
                     val color = if ((q?.change ?: 0.0) >= 0) p.good else p.bad
+                    val change: @Composable () -> Unit = {
+                        if (q != null)
+                            Words(
+                                changes[i],
+                                ChangeType.copy(fontSize = ChangeType.fontSize * shrink),
+                                color,
+                            )
+                    }
                     Row(
                         Modifier.fillMaxWidth()
                             .press { open(Detail.Stock(w.source, ref)) }
                             .padding(horizontal = 10.dp)
                             .height(row),
-                        Arrangement.spacedBy(14.dp),
+                        Arrangement.spacedBy(quoteGap),
                         Alignment.CenterVertically,
                     ) {
-                        Column(Modifier.weight(1f)) {
-                            Words(ref.name ?: q?.name ?: ref.symbol, type(19.sp, 600))
-                            if (!small) Words(ref.symbol, Type.label, soft)
-                        }
-                        if (q != null)
-                            LineChart(
-                                q.points,
-                                color,
-                                Modifier.size(chart, 36.dp),
-                                q.reference,
-                                2.dp,
-                                false,
-                                until = q.until,
-                            )
-                        Column(Modifier.widthIn(min = 84.dp), horizontalAlignment = Alignment.End) {
-                            Words(q?.let { money(it.price, it.currency) } ?: "—", type(19.sp, 600))
-                            if (q != null) Words(percent(q.percent), type(16.sp, 600), color)
+                        if (stacked)
+                            Column {
+                                Words(names[i], QuoteType, least = 14.sp)
+                                Row(
+                                    Modifier.fillMaxWidth(),
+                                    Arrangement.spacedBy(6.dp),
+                                    Alignment.CenterVertically,
+                                ) {
+                                    Words(
+                                        prices[i],
+                                        Type.body.copy(fontSize = Type.body.fontSize * shrink),
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    change()
+                                }
+                            }
+                        else {
+                            Column(Modifier.weight(1f)) {
+                                Words(names[i], QuoteType, least = 15.sp)
+                                if (!small) Words(ref.symbol, Type.label, soft)
+                            }
+                            if (q != null && chart != null)
+                                LineChart(
+                                    q.points,
+                                    color,
+                                    Modifier.size(chart, 36.dp),
+                                    q.reference,
+                                    2.dp,
+                                    false,
+                                    until = q.until,
+                                )
+                            Column(
+                                Modifier.width(priceWidth),
+                                horizontalAlignment = Alignment.End,
+                            ) {
+                                Words(prices[i], QuoteType)
+                                change()
+                            }
                         }
                     }
                 }

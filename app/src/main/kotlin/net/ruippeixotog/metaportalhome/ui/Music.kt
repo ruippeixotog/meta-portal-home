@@ -179,7 +179,7 @@ private fun SpeakerPill(name: String, modifier: Modifier = Modifier, onClick: ()
         Alignment.CenterVertically,
     ) {
         Icon(Icons.Rounded.Speaker, null, Modifier.size(20.dp), p.soft)
-        Words(name, Type.label, modifier = Modifier.weight(1f, fill = false))
+        Words(name, Type.label, modifier = Modifier.weight(1f, fill = false), least = 13.sp)
     }
 }
 
@@ -190,11 +190,12 @@ private fun Choice(
     music: Music,
     size: Dp,
     showBy: Boolean = false,
+    width: Dp = size,
     onPlay: () -> Unit = {},
 ) {
     val engine = LocalEngine.current
     Column(
-        Modifier.width(size).press(depth = 0.94f) {
+        Modifier.width(width).press(depth = 0.94f) {
             engine.music(source) { play(music) }
             onPlay()
         },
@@ -236,7 +237,7 @@ private fun Shelves(source: String, onPlay: () -> Unit = {}) {
     key(name) {
         LazyRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             items(choices, key = { it.uri }) {
-                Choice(source, it, 132.dp, name == PODCASTS, onPlay)
+                Choice(source, it, 132.dp, name == PODCASTS, onPlay = onPlay)
             }
         }
     }
@@ -249,123 +250,204 @@ fun MusicWidget(w: WidgetConfig.Music, modifier: Modifier) {
     val engine = LocalEngine.current
     val source = engine.source<MusicSource>(w.source)
     val now = source.playback.collectAsState().value
-    val speakers by source.speakers.collectAsState()
     val problem = problem(w.source)
     val more = { open(Detail.Music(w.source)) }
+    val by = problem ?: now?.let { "${it.song.by} · Spotify" }
     Card(modifier, more) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
-            val wide = maxWidth
-            val tall = maxHeight
-            if (now == null) {
-                val suggestions = suggestions(source)
-                val last = source.recent.collectAsState().value.firstOrNull()
-                if (tall < 180.dp && last != null)
-                    Row(
-                        Modifier.fillMaxWidth().align(Alignment.CenterStart),
-                        Arrangement.spacedBy(14.dp),
-                        Alignment.CenterVertically,
-                    ) {
-                        Cover(source, last, if (wide < 300.dp) 56.dp else 72.dp)
-                        Column(Modifier.weight(1f)) {
-                            Words(last.title, Type.title, lines = 2)
-                            Words(problem ?: "Play again", Type.label, soft, lines = 3)
-                        }
-                        PlayButton(false, if (wide < 300.dp) 48.dp else 56.dp) {
-                            engine.music(w.source) { play(last) }
-                        }
+            val last = source.recent.collectAsState().value.firstOrNull()
+            val icon = minOf(52.dp, maxHeight)
+            when {
+                now != null && (maxHeight < 150.dp || maxHeight < 223.dp && maxWidth < 220.dp) ->
+                    SmallPlayer(source, now.song, by.orEmpty(), problem != null) { size, all ->
+                        if (all) Controls(w.source, now, size, minOf(size, 48.dp))
+                        else PlayButton(w.source, now, size)
                     }
-                else if (tall < 180.dp)
+                now != null -> Player(w.source, now, by.orEmpty(), problem != null, more)
+                maxHeight >= 160.dp -> Suggestions(w.source, problem)
+                last != null ->
+                    SmallPlayer(source, last, problem ?: "Play again", problem != null) { size, _ ->
+                        PlayButton(false, size) { engine.music(w.source) { play(last) } }
+                    }
+                else ->
                     Row(
                         Modifier.align(Alignment.CenterStart),
                         Arrangement.spacedBy(14.dp),
                         Alignment.CenterVertically,
                     ) {
-                        Badge(Icons.AutoMirrored.Rounded.QueueMusic, "Music", false, p.good)
+                        Badge(
+                            Icons.AutoMirrored.Rounded.QueueMusic,
+                            "Music",
+                            false,
+                            p.good,
+                            icon,
+                        )
                         Column {
-                            Words("Music", Type.title)
-                            Words(problem ?: "Play something", Type.label, soft, lines = 2)
-                        }
-                    }
-                else
-                    Column(Modifier.fillMaxSize(), Arrangement.SpaceBetween) {
-                        Column {
-                            Words("Play something", Type.title)
+                            Words("Music", Type.title, least = 16.sp)
                             Words(
-                                problem
-                                    ?: remember(speakers) { source.speaker }
-                                        ?.let { "On ${it.name}" }
-                                    ?: "Spotify",
+                                problem ?: "Play something",
                                 Type.label,
                                 soft,
                                 lines = 2,
+                                least = 11.sp,
                             )
                         }
-                        val count = if (wide > 460.dp) 4 else 3
-                        val size = minOf((wide - 14.dp * (count - 1)) / count, tall - 100.dp)
-                        Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                            suggestions.take(count).forEach { Choice(w.source, it, size) }
-                        }
-                    }
-                return@BoxWithConstraints
-            }
-            val by = problem ?: "${now.song.by} · Spotify"
-            val place = now.speaker?.name ?: "Speaker"
-            when {
-                tall < 180.dp ->
-                    Row(
-                        Modifier.fillMaxWidth().align(Alignment.CenterStart),
-                        Arrangement.spacedBy(14.dp),
-                        Alignment.CenterVertically,
-                    ) {
-                        Cover(source, now.song, if (wide < 300.dp) 56.dp else 72.dp)
-                        Column(Modifier.weight(1f)) {
-                            Words(now.song.title, Type.title, lines = 2)
-                            Words(by, Type.label, soft, lines = if (problem != null) 3 else 1)
-                        }
-                        PlayButton(w.source, now, if (wide < 300.dp) 48.dp else 56.dp)
-                    }
-                tall < 330.dp ->
-                    Column(Modifier.fillMaxSize(), Arrangement.SpaceBetween) {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(16.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Cover(source, now.song, minOf(120.dp, tall - 80.dp))
-                            Column {
-                                Words(now.song.title, Type.title, lines = 2)
-                                Words(by, Type.label, soft, lines = 2)
-                            }
-                        }
-                        Row(
-                            Modifier.fillMaxWidth(),
-                            Arrangement.spacedBy(8.dp),
-                            Alignment.CenterVertically,
-                        ) {
-                            Box(Modifier.weight(1f)) {
-                                if (wide > 300.dp) SpeakerPill(place, onClick = more)
-                            }
-                            Controls(w.source, now, 60.dp, 48.dp)
-                        }
-                    }
-                else ->
-                    Column(
-                        Modifier.fillMaxSize(),
-                        Arrangement.SpaceBetween,
-                        Alignment.CenterHorizontally,
-                    ) {
-                        Cover(source, now.song, minOf(wide, tall - 214.dp))
-                        Column(Modifier.fillMaxWidth()) {
-                            Words(now.song.title, Type.title)
-                            Words(by, Type.label, soft, lines = if (problem != null) 2 else 1)
-                            Progress(now, Modifier.padding(top = 12.dp))
-                        }
-                        Controls(w.source, now, 64.dp, 52.dp)
-                        SpeakerPill(place, onClick = more)
                     }
             }
         }
     }
 }
+
+/**
+ * One piece of music in little height. Its words go beside the cover, or above it when they would
+ * have too little width. [controls] gets the size of the play button, and whether there is room for
+ * the buttons around it.
+ */
+@Composable
+private fun SmallPlayer(
+    source: MusicSource,
+    music: Music,
+    detail: String,
+    long: Boolean,
+    controls: @Composable (Dp, Boolean) -> Unit,
+) =
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val gap = 14.dp
+        val words = linesHeight(Type.title, Type.label)
+        val narrow = maxWidth < 300.dp
+        val cover = minOf(if (narrow) 56.dp else 72.dp, maxHeight)
+        val play = minOf(if (narrow) 48.dp else 56.dp, maxHeight)
+        val under = minOf(56.dp, maxHeight - words - 6.dp)
+        val all = maxWidth >= under * 2.24f + minOf(under, 48.dp) * 2 + 4.dp
+        val lines = if (maxHeight < words * 1.6f) 1 else 2
+        // The width between the cover and the play button.
+        val between = maxWidth - cover - play - gap * 2
+        if (between < 110.dp && under >= 40.dp)
+            Column(Modifier.fillMaxSize(), Arrangement.SpaceBetween) {
+                Column {
+                    Words(music.title, Type.title, least = 16.sp)
+                    Words(detail, Type.label, soft, least = 13.sp)
+                }
+                Row(
+                    Modifier.fillMaxWidth(),
+                    Arrangement.SpaceBetween,
+                    Alignment.CenterVertically,
+                ) {
+                    Cover(source, music, under)
+                    controls(under, all)
+                }
+            }
+        else
+            Row(
+                Modifier.fillMaxSize(),
+                Arrangement.spacedBy(gap),
+                Alignment.CenterVertically,
+            ) {
+                if (between >= 70.dp) Cover(source, music, cover)
+                Column(Modifier.weight(1f)) {
+                    Words(music.title, Type.title, lines = lines)
+                    Words(detail, Type.label, soft, lines = if (long) lines + 1 else 1)
+                }
+                controls(play, false)
+            }
+    }
+
+/** What is playing, with its words beside the cover, or under it where there is more height. */
+@Composable
+private fun Player(source: String, now: Playback, by: String, long: Boolean, more: () -> Unit) =
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val music = LocalEngine.current.source<MusicSource>(source)
+        val place = now.speaker?.name ?: "Speaker"
+        val wide = maxWidth
+        val tall = maxHeight
+        val beside = wide - 136.dp
+        if (tall >= 223.dp && wide <= tall * 1.3f && (tall >= 300.dp || beside < 130.dp)) {
+            val progress = tall >= 250.dp
+            val speaker = tall >= 300.dp
+            val rest = 133.dp + (if (progress) 18.dp else 0.dp) + (if (speaker) 63.dp else 0.dp)
+            Column(
+                Modifier.fillMaxSize(),
+                Arrangement.SpaceBetween,
+                Alignment.CenterHorizontally,
+            ) {
+                Cover(music, now.song, minOf(wide, tall - rest))
+                Column(Modifier.fillMaxWidth()) {
+                    Words(now.song.title, Type.title, least = 16.sp)
+                    Words(by, Type.label, soft, lines = if (long) 2 else 1)
+                    if (progress) Progress(now, Modifier.padding(top = 12.dp))
+                }
+                Controls(source, now, minOf(64.dp, wide * 0.34f), minOf(52.dp, wide * 0.28f))
+                if (speaker) SpeakerPill(place, onClick = more)
+            }
+        } else {
+            val cover = minOf(maxOf(120.dp, tall / 2), tall - 80.dp, wide - 140.dp)
+            Column(Modifier.fillMaxSize(), Arrangement.SpaceBetween) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Cover(music, now.song, cover)
+                    Column {
+                        val lines = if (cover < 80.dp) 1 else 2
+                        Words(now.song.title, Type.title, lines = lines, least = 18.sp)
+                        Words(by, Type.label, soft, lines = lines, least = 13.sp)
+                    }
+                }
+                if (tall - cover >= 130.dp) Progress(now)
+                Row(
+                    Modifier.fillMaxWidth(),
+                    Arrangement.spacedBy(8.dp),
+                    Alignment.CenterVertically,
+                ) {
+                    Box(Modifier.weight(1f)) {
+                        if (wide > 300.dp) SpeakerPill(place, onClick = more)
+                    }
+                    Controls(source, now, 60.dp, 48.dp)
+                }
+            }
+        }
+    }
+
+/** Music to start with, in as many covers as fit. */
+@Composable
+private fun Suggestions(name: String, problem: String?) =
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val source = LocalEngine.current.source<MusicSource>(name)
+        val speakers by source.speakers.collectAsState()
+        val choices = suggestions(source)
+        val gap = 14.dp
+        val label = linesHeight(Type.label) + 8.dp
+        val room = maxHeight - linesHeight(Type.title, Type.label) - gap
+        // Three covers in a row, or two where the titles under three would be cut short.
+        val least = if ((maxWidth - gap * 2) / 3 >= 64.dp) 3 else 2
+        val most = minOf((maxWidth - gap * (least - 1)) / least, room - label, 132.dp)
+        val across = ((maxWidth + gap) / (most + gap)).toInt().coerceAtLeast(least)
+        val slot = (maxWidth - gap * (across - 1)) / across
+        val size = minOf(slot, room - label)
+        val down = ((room + gap) / (size + label + gap)).toInt().coerceAtLeast(1)
+        Column(Modifier.fillMaxSize(), Arrangement.SpaceBetween) {
+            Column {
+                Words("Play something", Type.title, least = 16.sp)
+                Words(
+                    problem
+                        ?: remember(speakers) { source.speaker }?.let { "On ${it.name}" }
+                        ?: "Spotify",
+                    Type.label,
+                    soft,
+                    lines = 2,
+                )
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(gap)) {
+                choices.take(across * down).chunked(across).forEach { row ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
+                        row.forEach {
+                            Choice(name, it, size, width = if (across == 2) slot else size)
+                        }
+                    }
+                }
+            }
+        }
+    }
 
 @Composable
 internal fun MusicDetail(d: Detail.Music) {

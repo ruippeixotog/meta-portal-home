@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -50,7 +51,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.isSpecified
+import androidx.compose.ui.unit.sp
 import java.time.ZonedDateTime
 import kotlin.math.abs
 import kotlinx.coroutines.delay
@@ -70,6 +74,7 @@ fun rememberNow(): State<ZonedDateTime> =
         }
     }
 
+/** Text that ends in an ellipsis when it is too long, after shrinking to [least] if it is given. */
 @Composable
 fun Words(
     text: String,
@@ -77,7 +82,17 @@ fun Words(
     color: Color = ink,
     modifier: Modifier = Modifier,
     lines: Int = 1,
-) = Text(text, modifier, color, style = style, maxLines = lines, overflow = TextOverflow.Ellipsis)
+    least: TextUnit = TextUnit.Unspecified,
+) =
+    Text(
+        text,
+        modifier,
+        color,
+        if (least.isSpecified) TextAutoSize.StepBased(least, style.fontSize, 0.5.sp) else null,
+        style = style,
+        maxLines = lines,
+        overflow = TextOverflow.Ellipsis,
+    )
 
 /** A press that answers under the finger by settling back slightly. */
 @Composable
@@ -135,7 +150,7 @@ fun Card(
             )
             .clip(RoundedCornerShape(28.dp))
             .background(p.card.copy(alpha = if (p.dark) 0.84f else 0.82f))
-            .padding(padding),
+            .edgePadding(padding),
         content = content,
     )
 }

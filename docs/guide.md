@@ -185,7 +185,7 @@ All of them need `at` and `size`, and all but the clock need `source`. Where `na
 | `stocks` | Prices and the day's change | `symbols` (required, each with `symbol` and an optional `name`), `title` (`Markets` by default) |
 | `music` | What is playing on Spotify, with controls. Larger sizes add the speaker and a bigger cover. With nothing playing, what you played last | None |
 
-`calendar` has three views: `today` (the default), `agenda` for the next seven days in one list, and `week` for a column per day, which suits a whole page. `calendars` gives the calendars one widget starts with, by their exact names. The sliders icon on the widget changes them on the device.
+`calendar` has three views: `today` (the default), `agenda` for the next seven days in one list, and `week` for a column per day, which suits a whole page. Where seven columns don't fit, the week scrolls sideways. `calendars` gives the calendars one widget starts with, by their exact names. The sliders icon on the widget changes them on the device.
 
 ![A page of lights, sensors, a thermostat, switches and actions, with sample data](images/rooms.jpg)
 
