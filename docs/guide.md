@@ -140,10 +140,11 @@ Unknown keys are reported as mistakes, which catches typing errors.
 | `search_model` | `gemini-live-1` | The Live API model that answers web questions when the key doesn't let `model` search, as on the free tier |
 | `approval` | `touch` | How to approve risky actions: `touch` takes only a press on the screen, and `voice` takes a spoken yes too. See [Approve risky actions](#approve-risky-actions) |
 | `approval_overrides` | None | The same, for some kinds of device, such as `{lock: touch}` |
+| `default_accounts` | None | The source to use for each type of account, when you don't say whose. See [Share it between people](#share-it-between-people) |
 
 ### Sources
 
-Widgets refer to a source by the name you give it. You can have several of the same type, such as two homes.
+Widgets refer to a source by the name you give it. You can have several of the same type, such as two homes. Several calendar or Spotify accounts need a different `name` each, such as whose they are.
 
 | `type` | Keys |
 | --- | --- |
@@ -337,6 +338,31 @@ assistant:
 ```
 
 With `voice`, anyone the Portal can hear can say yes, including through an open window or door. A script or scene can open a door too, so add `script` and `scene` to the overrides if any of yours does. When the assistant can't tell what kind of device an action is for, it needs a press if the default or any override is `touch`.
+
+### Share it between people
+
+Add a source for each person's Google Calendar, named after them, and [sign in](#connect-google-calendar) to each:
+
+```yaml
+assistant:
+  gemini_key: "…"
+  default_accounts: {google_calendar: rui_calendar}
+
+sources:
+  rui_calendar: {type: google_calendar, name: Rui, client_id: "…", client_secret: "…"}
+  ana_calendar: {type: google_calendar, name: Ana, client_id: "…", client_secret: "…"}
+```
+
+The assistant goes by what you say, as it doesn't recognise voices:
+
+| You say | Calendar it reads |
+| --- | --- |
+| "What does Ana have tomorrow?" | Ana's |
+| "What do we have tomorrow?" | Everyone's |
+| "What's on tomorrow?" | The default. Without one, everyone's |
+| "What's on my calendar?" | It asks whose, unless you've said who you are in this conversation |
+
+Anyone who talks to the Portal can ask about any of the accounts.
 
 ### Choose the wake phrases
 

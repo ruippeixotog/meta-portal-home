@@ -4,6 +4,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import net.ruippeixotog.metaportalhome.core.AccountType
+import net.ruippeixotog.metaportalhome.core.assistant.tools.Accounts
 import net.ruippeixotog.metaportalhome.core.assistant.tools.HomeTools
 import net.ruippeixotog.metaportalhome.core.assistant.tools.Tool
 import net.ruippeixotog.metaportalhome.core.assistant.tools.calendarTool
@@ -66,8 +68,9 @@ class AssistantTools(
         engine.sourcesOf<WeatherSource>().values.firstOrNull()?.let { weatherTool(it) }
 
     private fun calendar(): Tool? {
-        val calendars = engine.sourcesOf<CalendarSource>()
-        return if (calendars.isEmpty()) null else calendarTool { events(calendars) }
+        val calendars =
+            Accounts.of(engine.config, AccountType.GOOGLE_CALENDAR) { key -> { events(key) } }
+        return if (calendars.all.isEmpty()) null else calendarTool(calendars)
     }
 
     private fun stocks(): Tool? {
@@ -76,16 +79,12 @@ class AssistantTools(
         else stocksTool { boards.flatMap { it.quotes.value.values }.distinctBy { it.symbol } }
     }
 
-    /** The events that some widget shows, or null until any are read. */
-    private fun events(calendars: Map<String, CalendarSource>): List<CalendarEvent>? {
-        if (calendars.values.all { it.events.value == null }) return null
-        return calendars
-            .flatMap { (key, source) ->
-                val events = source.events.value.orEmpty()
-                engine.calendarChoices(key, settings.calendars.value).flatMap {
-                    it.filter(events, source.calendars.value)
-                }
-            }
-            .distinctBy { it.id }
+    /** The events of a source that some widget shows, or null until they are read. */
+    private fun events(key: String): List<CalendarEvent>? {
+        val source = engine.source<CalendarSource>(key)
+        val events = source.events.value ?: return null
+        return engine.calendarChoices(key, settings.calendars.value).flatMap {
+            it.filter(events, source.calendars.value)
+        }
     }
 }

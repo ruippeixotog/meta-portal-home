@@ -30,6 +30,11 @@ data class DashboardConfig(
     val widgets: List<WidgetConfig>
         get() = pages.flatMap { it.widgets }
 
+    /** The sources that are accounts of a [type], by key. */
+    fun accounts(type: AccountType): Map<String, SourceConfig> = sources.filterValues {
+        it.account == type
+    }
+
     /** The widgets of one kind that read from a source. */
     inline fun <reified W : WidgetConfig> widgetsOf(source: String): List<W> =
         widgets.filterIsInstance<W>().filter { it.source == source }
@@ -69,11 +74,19 @@ enum class Approval {
     @SerialName("voice") VOICE,
 }
 
+/** The types of source that belong to a person, named as in the layout. */
+@Serializable
+enum class AccountType {
+    @SerialName("google_calendar") GOOGLE_CALENDAR,
+    @SerialName("spotify") SPOTIFY,
+}
+
 /**
  * The voice assistant. A key entered on the device wins over [geminiKey]. Any of [wakePhrases]
  * starts a conversation. [searchModel] answers web questions when the key doesn't let [model]
  * search. Both must be models of the Gemini Live API. [approval] is how risky actions are approved,
  * except on the kinds of device in [approvalOverrides], which are named as in Home Assistant.
+ * [defaultAccounts] are the keys of the sources to use when a request doesn't say whose.
  */
 @Serializable
 data class AssistantConfig(
@@ -83,6 +96,7 @@ data class AssistantConfig(
     @SerialName("search_model") val searchModel: String = "gemini-live-1",
     val approval: Approval = Approval.TOUCH,
     @SerialName("approval_overrides") val approvalOverrides: Map<String, Approval> = emptyMap(),
+    @SerialName("default_accounts") val defaultAccounts: Map<AccountType, String> = emptyMap(),
 ) {
     /**
      * How to approve an action on some [kinds] of device: by touch if any of them needs it. An
@@ -104,6 +118,10 @@ sealed interface SourceConfig {
     /** What the screen calls the source. */
     val title: String
 
+    /** Null for sources that belong to nobody in particular. */
+    val account: AccountType?
+        get() = null
+
     @Serializable
     @SerialName("homeassistant")
     data class HomeAssistant(override val name: String? = null, val url: String) : SourceConfig {
@@ -120,6 +138,9 @@ sealed interface SourceConfig {
     ) : SourceConfig {
         override val title
             get() = listOfNotNull("Google Calendar", name).joinToString(" - ")
+
+        override val account
+            get() = AccountType.GOOGLE_CALENDAR
     }
 
     @Serializable
@@ -143,6 +164,9 @@ sealed interface SourceConfig {
     ) : SourceConfig {
         override val title
             get() = listOfNotNull("Spotify", name).joinToString(" - ")
+
+        override val account
+            get() = AccountType.SPOTIFY
     }
 
     /** Weather forecasts for one place. */
@@ -431,7 +455,27 @@ object ConfigParser {
             if (!page.matches(Regex("https://\\S+")))
                 fail("sources.$key.phone_page: '$page' must start with https://")
         }
+        for (type in AccountType.entries) checkAccounts(type, config)
         for (page in config.pages) checkPage(page, config)
+    }
+
+    private fun checkAccounts(type: AccountType, config: DashboardConfig) {
+        val kind = type.name.lowercase()
+        val accounts = config.accounts(type)
+        config.assistant.defaultAccounts[type]?.let { key ->
+            val where = "assistant.default_accounts.$kind"
+            if (key !in config.sources) fail("$where: there is no source called '$key'")
+            if (key !in accounts) fail("$where: source '$key' is of another type")
+        }
+        if (accounts.size < 2) return
+        val names = HashSet<String>()
+        for ((key, source) in accounts) {
+            val name = source.name?.trim().orEmpty()
+            if (name.isEmpty())
+                fail("sources.$key.name: is needed to tell apart the sources of type $kind")
+            if (!names.add(name.lowercase()))
+                fail("sources.$key.name: another source of type $kind is called '$name' too")
+        }
     }
 
     private fun checkPage(page: PageConfig, config: DashboardConfig) {
