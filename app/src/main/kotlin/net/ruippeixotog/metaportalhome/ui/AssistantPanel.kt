@@ -277,7 +277,7 @@ private fun CardRow(card: Card, modifier: Modifier) {
                 val days = card.events.map { it.start.atZone(zone).toLocalDate() }.distinct().size
                 card.events.take(4).forEach { e ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Dot(e.color, 12.dp)
+                        Dot(e.colors, 12.dp)
                         val time = if (e.allDay) "All day" else e.start.clock()
                         val started = e.start.atZone(zone).toLocalDate() < LocalDate.now(zone)
                         Words(

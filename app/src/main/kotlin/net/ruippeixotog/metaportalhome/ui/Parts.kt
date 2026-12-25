@@ -222,9 +222,21 @@ fun IconButton(
         Icon(icon, null, Modifier.size(iconSize), tint)
     }
 
-/** The colour of a calendar. */
+/** Where each of [colors] starts and ends when they share a space equally. */
+fun shares(colors: List<Long>, alpha: Float = 1f): Array<Pair<Float, Color>> =
+    colors
+        .flatMapIndexed { i, color ->
+            val c = Color(color).copy(alpha = alpha)
+            listOf(i / colors.size.toFloat() to c, (i + 1) / colors.size.toFloat() to c)
+        }
+        .toTypedArray()
+
+/** The colours of one or more calendars, side by side. */
 @Composable
-fun Dot(color: Long, size: Dp) = Box(Modifier.size(size).clip(CircleShape).background(Color(color)))
+fun Dot(colors: List<Long>, size: Dp) =
+    Box(
+        Modifier.size(size).clip(CircleShape).background(Brush.horizontalGradient(*shares(colors))),
+    )
 
 @Composable
 fun Toggle(on: Boolean, label: String, onChange: (Boolean) -> Unit) {

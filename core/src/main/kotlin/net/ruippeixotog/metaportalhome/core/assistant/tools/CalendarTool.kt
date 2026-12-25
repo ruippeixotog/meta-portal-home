@@ -5,6 +5,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 import kotlinx.serialization.json.*
 import net.ruippeixotog.metaportalhome.core.sources.CalendarEvent
+import net.ruippeixotog.metaportalhome.core.sources.together
 import net.ruippeixotog.metaportalhome.core.str
 
 /** Each account gives its events, or null while they can't be read. */
@@ -44,7 +45,9 @@ fun calendarTool(
                 .filter { (it, _) -> it.start < end && it.end > start }
                 .groupBy({ (it, _) -> it.id to it.start }, { it })
                 .values
-                .map { same -> same.first().first to same.mapNotNull { it.second }.distinct() }
+                .map { same ->
+                    together(same.map { it.first }) to same.mapNotNull { it.second }.distinct()
+                }
                 .sortedBy { (it, _) -> it.start }
                 .take(40)
         val events = buildJsonArray {
@@ -52,7 +55,7 @@ fun calendarTool(
                 addJsonObject {
                     if (accounts.several) put("whose", whose.joinToString(" and "))
                     put("title", e.title)
-                    put("calendar", e.calendar)
+                    put("calendar", e.calendars.joinToString(" and ") { it.name })
                     put("all_day", e.allDay)
                     put("location", e.location)
                     put("start", local(e.start, e.allDay, zone))

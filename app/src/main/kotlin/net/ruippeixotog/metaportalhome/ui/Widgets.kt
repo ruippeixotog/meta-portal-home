@@ -1182,7 +1182,7 @@ private fun AllDayRow(e: CalendarEvent) {
             .padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Dot(e.color, 9.dp)
+        Dot(e.colors, 9.dp)
         Words(e.title, type(17.sp, 500), soft, Modifier.padding(start = 12.dp), least = 14.sp)
     }
 }
@@ -1200,7 +1200,7 @@ private fun AllDay(e: CalendarEvent, modifier: Modifier = Modifier) {
             .padding(horizontal = 13.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Dot(e.color, 8.dp)
+        Dot(e.colors, 8.dp)
         Words(e.title, type(15.sp, 500), soft, Modifier.padding(start = 8.dp), least = 13.sp)
     }
 }
@@ -1215,14 +1215,20 @@ private fun EventRow(e: CalendarEvent, now: Instant) {
             .press { open(Detail.Event(e)) }
             .clip(RoundedCornerShape(18.dp))
             .background(
-                if (current) Color(e.color).copy(alpha = if (p.dark) 0.22f else 0.25f)
-                else Color.Transparent,
+                Brush.linearGradient(
+                    *shares(e.colors, if (!current) 0f else if (p.dark) 0.22f else 0.25f),
+                ),
             )
             .padding(horizontal = 6.dp, vertical = 9.dp)
             .height(IntrinsicSize.Min),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.width(5.dp).fillMaxHeight().clip(CircleShape).background(Color(e.color)))
+        Box(
+            Modifier.width(5.dp)
+                .fillMaxHeight()
+                .clip(CircleShape)
+                .background(Brush.verticalGradient(*shares(e.colors))),
+        )
         Column(Modifier.padding(start = 14.dp)) {
             Words(e.title, type(19.sp, 600))
             Words(
@@ -1300,13 +1306,14 @@ private fun WeekDay(day: LocalDate, today: Boolean, events: List<CalendarEvent>,
         LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(events.filter { it.on(day, zone) }) { e ->
                 if (e.allDay) return@items AllDay(e, Modifier.fillMaxWidth())
-                val color = Color(e.color)
                 Column(
                     Modifier.fillMaxWidth()
                         .press { open(Detail.Event(e)) }
                         .graphicsLayer { alpha = if (e.end < now) 0.45f else 1f }
                         .clip(RoundedCornerShape(14.dp))
-                        .background(color.copy(alpha = if (p.dark) 0.24f else 0.3f))
+                        .background(
+                            Brush.linearGradient(*shares(e.colors, if (p.dark) 0.24f else 0.3f)),
+                        )
                         .padding(horizontal = 12.dp, vertical = 10.dp),
                 ) {
                     Words(

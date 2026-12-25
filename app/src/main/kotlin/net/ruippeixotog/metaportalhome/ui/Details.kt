@@ -503,9 +503,11 @@ private fun EventDetail(e: CalendarEvent) {
                 else "${e.start.show("EEE d MMM")} – ${last.show("EEE d MMM")}"
             } else "${e.start.show("EEEE, d MMMM")}, ${e.start.clock()} – ${e.end.clock()}",
         )
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Dot(e.color, 14.dp)
-            Words(e.calendar, Type.body, modifier = Modifier.padding(start = 12.dp))
+        e.calendars.forEach {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Dot(listOf(it.color), 14.dp)
+                Words(it.name, Type.body, modifier = Modifier.padding(start = 12.dp))
+            }
         }
         Spacer(Modifier.height(16.dp))
         e.location?.let { Fact("Where", it) }
@@ -632,7 +634,7 @@ private fun CalendarsDetail(d: Detail.Calendars, settings: Settings) {
                     Modifier.fillMaxWidth().heightIn(min = 64.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Dot(c.color, 14.dp)
+                    Dot(listOf(c.color), 14.dp)
                     Words(
                         c.name,
                         Type.title,

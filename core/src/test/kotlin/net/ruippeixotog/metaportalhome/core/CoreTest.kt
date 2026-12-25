@@ -29,6 +29,7 @@ import net.ruippeixotog.metaportalhome.core.sources.Status
 import net.ruippeixotog.metaportalhome.core.sources.StockRange
 import net.ruippeixotog.metaportalhome.core.sources.WeatherReport
 import net.ruippeixotog.metaportalhome.core.sources.YahooStocks
+import net.ruippeixotog.metaportalhome.core.sources.together
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -286,7 +287,16 @@ class HistoryTest {
                 "",
                 0,
             )
-        val events = listOf(meeting.copy(calendarId = "a"), meeting.copy(calendarId = "b"))
+        val events =
+            listOf(
+                meeting.copy(calendarId = "a", calendar = "A", color = 1),
+                meeting.copy(calendarId = "b", calendar = "B", color = 2),
+            )
+        val both = CalendarChoice(picks = mapOf("b" to true)).filter(events, calendars).single()
+        assertEquals(listOf("A", "B"), both.calendars.map { it.name })
+        assertEquals(listOf(1L, 2L), both.colors)
+        assertEquals(both, together(listOf(both, events[1])))
+        assertEquals(listOf(1L), CalendarChoice().filter(events, calendars).single().colors)
         assertEquals(
             listOf("a"),
             CalendarChoice(picks = mapOf("b" to true)).filter(events, calendars).map {

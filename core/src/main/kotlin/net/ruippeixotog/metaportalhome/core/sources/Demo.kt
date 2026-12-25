@@ -289,54 +289,69 @@ class DemoCalendar(zone: ZoneId = ZoneId.systemDefault()) : CalendarSource {
                 val blue = 0xFF6EA8FE
                 val green = 0xFF5CC49A
                 val pink = 0xFFF08BA6
+                // Also in the personal calendar.
+                val shared = setOf("Sample holiday", "Weekly catch-up", "Dinner with friends")
                 listOf(
-                    CalendarEvent(
-                        "trip",
-                        "Sample holiday",
-                        midnight(2),
-                        midnight(5),
-                        true,
-                        "Family",
-                        "Family",
-                        green,
-                    ),
-                    CalendarEvent(
-                        "day",
-                        "Sample birthday",
-                        midnight(0),
-                        midnight(1),
-                        true,
-                        "Family",
-                        "Family",
-                        green,
-                    ),
-                    event(
-                        0,
-                        "09:30",
-                        "10:00",
-                        "Team stand-up",
-                        "Work",
-                        blue,
-                        guests = listOf("Alex", "Sam"),
-                    ),
-                    event(0, "13:00", "14:00", "Lunch with Alex", "Personal", pink, "Corner Café"),
-                    event(
-                        0,
-                        "16:00",
-                        "17:00",
-                        "Design review",
-                        "Work",
-                        blue,
-                        "Room 2",
-                        listOf("Alex", "Sam", "Kim"),
-                    ),
-                    event(0, "19:30", "21:00", "Football", "Personal", pink, "Sports hall"),
-                    event(1, "10:00", "11:00", "Dentist", "Personal", pink, "High Street"),
-                    event(1, "15:00", "15:30", "Weekly catch-up", "Work", blue),
-                    event(3, "20:00", "22:00", "Dinner with friends", "Family", green),
-                    event(4, "11:00", "12:00", "Planning", "Work", blue),
-                    event(6, "09:00", "10:00", "Gym", "Personal", pink),
-                )
+                        CalendarEvent(
+                            "trip",
+                            "Sample holiday",
+                            midnight(2),
+                            midnight(5),
+                            true,
+                            "Family",
+                            "Family",
+                            green,
+                        ),
+                        CalendarEvent(
+                            "day",
+                            "Sample birthday",
+                            midnight(0),
+                            midnight(1),
+                            true,
+                            "Family",
+                            "Family",
+                            green,
+                        ),
+                        event(
+                            0,
+                            "09:30",
+                            "10:00",
+                            "Team stand-up",
+                            "Work",
+                            blue,
+                            guests = listOf("Alex", "Sam"),
+                        ),
+                        event(
+                            0,
+                            "13:00",
+                            "14:00",
+                            "Lunch with Alex",
+                            "Personal",
+                            pink,
+                            "Corner Café",
+                        ),
+                        event(
+                            0,
+                            "16:00",
+                            "17:00",
+                            "Design review",
+                            "Work",
+                            blue,
+                            "Room 2",
+                            listOf("Alex", "Sam", "Kim"),
+                        ),
+                        event(0, "19:30", "21:00", "Football", "Personal", pink, "Sports hall"),
+                        event(1, "10:00", "11:00", "Dentist", "Personal", pink, "High Street"),
+                        event(1, "15:00", "15:30", "Weekly catch-up", "Work", blue),
+                        event(3, "20:00", "22:00", "Dinner with friends", "Family", green),
+                        event(4, "11:00", "12:00", "Planning", "Work", blue),
+                        event(6, "09:00", "10:00", "Gym", "Personal", pink),
+                    )
+                    .flatMap {
+                        val copy =
+                            it.copy(calendar = "Personal", calendarId = "Personal", color = pink)
+                        if (it.title in shared) listOf(it, copy) else listOf(it)
+                    }
             },
         )
 }

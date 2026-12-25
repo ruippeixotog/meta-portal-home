@@ -28,6 +28,7 @@ import net.ruippeixotog.metaportalhome.core.str
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 
+/** An event in one [calendar], and in the [others] once its copies are put together. */
 data class CalendarEvent(
     val id: String,
     val title: String,
@@ -41,7 +42,16 @@ data class CalendarEvent(
     val description: String? = null,
     val guests: List<String> = emptyList(),
     val meeting: String? = null,
+    val others: List<CalendarInfo> = emptyList(),
 ) {
+    /** Every calendar it is in. */
+    val calendars: List<CalendarInfo>
+        get() = listOf(CalendarInfo(calendarId, calendar, color, true)) + others
+
+    /** The colours of its calendars, without repeats. */
+    val colors: List<Long>
+        get() = calendars.map { it.color }.distinct()
+
     fun on(day: LocalDate, zone: ZoneId): Boolean =
         start < day.plusDays(1).atStartOfDay(zone).toInstant() &&
             end > day.atStartOfDay(zone).toInstant()
@@ -52,6 +62,13 @@ data class CalendarEvent(
  * about it.
  */
 data class CalendarInfo(val id: String, val name: String, val color: Long, val shown: Boolean)
+
+/** The first of an event's [copies] in several calendars, with the calendars of them all. */
+fun together(copies: List<CalendarEvent>): CalendarEvent {
+    val first = copies.first()
+    val all = copies.flatMap { it.calendars }.distinctBy { it.id }
+    return first.copy(others = all.filter { it.id != first.calendarId })
+}
 
 /**
  * The calendars one widget shows: those in [picks] by their ID, then those called [names], or the
@@ -66,11 +83,14 @@ data class CalendarChoice(
 
     /**
      * The widget's part of a source's [events]. A meeting in several of its calendars is listed
-     * once.
+     * once, with all of them.
      */
     fun filter(events: List<CalendarEvent>, calendars: List<CalendarInfo>): List<CalendarEvent> {
         val ids = calendars.filter(::shows).map { it.id }.toSet()
-        return events.filter { it.calendarId in ids }.distinctBy { it.id to it.start }
+        return events
+            .filter { it.calendarId in ids }
+            .groupBy { it.id to it.start }
+            .map { (_, copies) -> together(copies) }
     }
 }
 
