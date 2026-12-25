@@ -313,7 +313,7 @@ Say **"Hey Portal"** and ask, in any language Gemini speaks. The answer is spoke
 
 3. Turn on **"Hey Portal"** in **Settings → Voice assistant**, and allow the microphone. Without this, the assistant works only from the microphone button.
 
-It can tell you about the house, the weather, your calendar, your stocks and where you are, and it searches the web for the rest. It can't change your calendar or play music.
+It can tell you about the house, the weather, your calendar, your stocks, electricity prices and where you are, and it searches the web for the rest. It can't change your calendar or play music.
 
 A key without billing is free, with [limits](https://aistudio.google.com/docs/rate-limits) that Google sets. Web searches run out first, and the assistant tells you when they do.
 
@@ -376,7 +376,7 @@ Use English phrases of two to four words, whatever language you speak afterwards
 
 ### What leaves the Portal
 
-The wake phrase is recognised on the Portal. What you say from then until the panel closes goes to Google, with the names and states of your devices and any calendar events, weather, stocks or home location the answer needs. Google may use it [to improve its products](https://aistudio.google.com/docs/terms), unless the key has billing or you are in the European Economic Area, Switzerland or the United Kingdom.
+The wake phrase is recognised on the Portal. What you say from then until the panel closes goes to Google, with the names and states of your devices and any calendar events, weather, stocks, electricity prices or home location the answer needs. Google may use it [to improve its products](https://aistudio.google.com/docs/terms), unless the key has billing or you are in the European Economic Area, Switzerland or the United Kingdom.
 
 ## Settings on the device
 

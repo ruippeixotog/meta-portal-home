@@ -105,6 +105,21 @@ fun Entity.rates(): List<Rate> =
             .getOrNull()
     }
 
+/** The rates of several [days] that end after [now], in order. */
+fun ratesAhead(days: List<Entity>, now: Instant): List<Rate> =
+    days
+        .flatMap { it.rates() }
+        .distinctBy { it.start }
+        .sortedBy { it.start }
+        .filter { it.end > now }
+
+/** The start of the cheapest [slots] half hours in a row, and their average price. */
+fun cheapest(rates: List<Rate>, slots: Int = 4): Pair<Instant, Double>? =
+    rates
+        .windowed(slots)
+        .minByOrNull { w -> w.sumOf { it.pence } }
+        ?.let { w -> w.first().start to w.sumOf { it.pence } / slots }
+
 /**
  * A Home Assistant server over its WebSocket API, following only [entities]. Reconnects for as long
  * as [run] runs.

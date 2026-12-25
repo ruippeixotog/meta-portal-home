@@ -938,19 +938,9 @@ fun rememberRates(w: WidgetConfig.EnergyRates): List<Rate> {
     val tomorrow = entity(w.source, w.tomorrow)
     val now by rememberNow()
     return remember(today, tomorrow, now) {
-        (today?.rates().orEmpty() + tomorrow?.rates().orEmpty())
-            .distinctBy { it.start }
-            .sortedBy { it.start }
-            .filter { it.end > now.toInstant() }
+        ratesAhead(listOfNotNull(today, tomorrow), now.toInstant())
     }
 }
-
-/** The start of the cheapest two hours ahead, and their average price. */
-fun cheapest(rates: List<Rate>): Pair<Instant, Double>? =
-    rates
-        .windowed(4)
-        .minByOrNull { w -> w.sumOf { it.pence } }
-        ?.let { w -> w.first().start to w.sumOf { it.pence } / 4 }
 
 @Composable
 fun RateBars(rates: List<Rate>, limits: PriceLimits, chosen: Rate?, modifier: Modifier) {

@@ -1,22 +1,28 @@
 package net.ruippeixotog.metaportalhome
 
+import java.time.Instant
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import net.ruippeixotog.metaportalhome.core.AccountType
+import net.ruippeixotog.metaportalhome.core.WidgetConfig
 import net.ruippeixotog.metaportalhome.core.assistant.tools.Accounts
 import net.ruippeixotog.metaportalhome.core.assistant.tools.HomeTools
+import net.ruippeixotog.metaportalhome.core.assistant.tools.Tariff
 import net.ruippeixotog.metaportalhome.core.assistant.tools.Tool
 import net.ruippeixotog.metaportalhome.core.assistant.tools.calendarTool
 import net.ruippeixotog.metaportalhome.core.assistant.tools.dashboardTools
+import net.ruippeixotog.metaportalhome.core.assistant.tools.electricityTool
 import net.ruippeixotog.metaportalhome.core.assistant.tools.locationTool
 import net.ruippeixotog.metaportalhome.core.assistant.tools.stocksTool
 import net.ruippeixotog.metaportalhome.core.assistant.tools.weatherTool
 import net.ruippeixotog.metaportalhome.core.sources.CalendarEvent
 import net.ruippeixotog.metaportalhome.core.sources.CalendarSource
+import net.ruippeixotog.metaportalhome.core.sources.HomeSource
 import net.ruippeixotog.metaportalhome.core.sources.StockBoard
 import net.ruippeixotog.metaportalhome.core.sources.WeatherSource
+import net.ruippeixotog.metaportalhome.core.sources.ratesAhead
 
 /**
  * What the assistant can do with a layout. To add a tool:
@@ -55,7 +61,7 @@ class AssistantTools(
     suspend fun all(): List<Tool> {
         val reading = scope.launch { refresh() }
         withTimeoutOrNull(if (houseFull.value == true) 1_000 else 2_500) { reading.join() }
-        return house() + listOfNotNull(location(), weather(), calendar(), stocks())
+        return house() + listOfNotNull(location(), weather(), calendar(), stocks(), electricity())
     }
 
     private fun house(): List<Tool> =
@@ -77,6 +83,20 @@ class AssistantTools(
         val boards = engine.sourcesOf<StockBoard>().values
         return if (boards.isEmpty()) null
         else stocksTool { boards.flatMap { it.quotes.value.values }.distinctBy { it.symbol } }
+    }
+
+    private fun electricity(): Tool? {
+        val tariffs =
+            engine.config.widgets
+                .filterIsInstance<WidgetConfig.EnergyRates>()
+                .distinctBy { it.source to it.today }
+                .map { w ->
+                    Tariff(w.title, w.limits) {
+                        val states = engine.source<HomeSource>(w.source).states.value
+                        ratesAhead(w.entities.mapNotNull(states::get), Instant.now())
+                    }
+                }
+        return if (tariffs.isEmpty()) null else electricityTool(tariffs)
     }
 
     /** The events of a source that some widget shows, or null until they are read. */
