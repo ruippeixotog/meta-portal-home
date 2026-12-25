@@ -203,6 +203,27 @@ enum class CalendarView {
     @SerialName("agenda") AGENDA,
 }
 
+/** How expensive electricity is. */
+enum class PriceLevel {
+    /** Free, or paid to use it. */
+    NEGATIVE,
+    LOW,
+    MEDIUM,
+    HIGH,
+}
+
+/** The prices, in pence per kWh, above which electricity is [medium] and [high]. */
+@Serializable
+data class PriceLimits(val medium: Double = 20.0, val high: Double = 30.0) {
+    fun levelOf(pence: Double): PriceLevel =
+        when {
+            pence <= 0 -> PriceLevel.NEGATIVE
+            pence > high -> PriceLevel.HIGH
+            pence > medium -> PriceLevel.MEDIUM
+            else -> PriceLevel.LOW
+        }
+}
+
 @Serializable
 sealed interface WidgetConfig {
     /** Column and row of the top left cell. */
@@ -322,6 +343,7 @@ sealed interface WidgetConfig {
         val today: String,
         val tomorrow: String? = null,
         val title: String = "Electricity",
+        val limits: PriceLimits = PriceLimits(),
     ) : WidgetConfig {
         override val entities
             get() = listOfNotNull(today, tomorrow)
@@ -494,6 +516,11 @@ object ConfigParser {
             if (x + w > columns || y + h > rows) fail("$where: goes past the $columns × $rows grid")
             for (cx in x until x + w) for (cy in y until y + h) {
                 taken.put(cx to cy, i + 1)?.let { fail("$where: overlaps widget $it") }
+            }
+            if (widget is WidgetConfig.EnergyRates) {
+                val (medium, high) = widget.limits
+                if (!(medium >= 0 && medium <= high && high.isFinite()))
+                    fail("$where: limits must be 0 or more, with medium no higher than high")
             }
             val key = widget.source ?: return@forEachIndexed
             val source = config.sources[key] ?: fail("$where: there is no source called '$key'")

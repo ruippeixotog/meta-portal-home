@@ -461,13 +461,14 @@ private fun RatesDetail(d: Detail.Rates) {
             Words(
                 r?.let { String.format(Locale.UK, "%.2f", it.pence) } ?: "—",
                 Type.display,
-                r?.let { x -> rateColor(x.pence, rates.map { it.pence }.sorted(), p) } ?: ink,
+                r?.let { x -> rateColor(x.pence, d.widget.limits, p) } ?: ink,
                 Modifier.alignByBaseline(),
             )
             Words(" p/kWh", type(24.sp), soft, Modifier.alignByBaseline())
         }
         RateBars(
             rates,
+            d.widget.limits,
             chosen,
             Modifier.padding(top = 20.dp).fillMaxWidth().height(270.dp).pointerInput(Unit) {
                 followFinger({ x ->

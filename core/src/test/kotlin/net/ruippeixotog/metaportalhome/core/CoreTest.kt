@@ -97,6 +97,31 @@ class ConfigTest {
         message("not a dashboard")
         message("")
     }
+
+    private fun limits(yaml: String): PriceLimits {
+        val rates = "type: energy_rates, source: home, today: event.a, at: [0, 0], size: [4, 2]"
+        val config = ConfigParser.parse(page("      - {$rates$yaml}\n"))
+        return (config.pages[0].widgets[0] as WidgetConfig.EnergyRates).limits
+    }
+
+    @Test
+    fun `electricity prices have levels`() {
+        fun levels(limits: PriceLimits, vararg pence: Double) = pence.map(limits::levelOf)
+        assertEquals(
+            listOf(PriceLevel.NEGATIVE, PriceLevel.NEGATIVE, PriceLevel.LOW, PriceLevel.LOW),
+            levels(limits(""), -2.96, 0.0, 0.01, 20.0),
+        )
+        assertEquals(
+            listOf(PriceLevel.MEDIUM, PriceLevel.MEDIUM, PriceLevel.HIGH),
+            levels(limits(""), 20.01, 30.0, 30.01),
+        )
+        assertEquals(PriceLimits(10.0, 30.0), limits(", limits: {medium: 10}"))
+        for (wrong in
+            listOf("{medium: 40}", "{medium: -1}", "{high: .nan}", "{high: .inf}")) assertTrue(
+            "limits must be" in
+                assertFailsWith<ConfigException> { limits(", limits: $wrong") }.message!!,
+        )
+    }
 }
 
 class GuideTest {

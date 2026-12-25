@@ -924,11 +924,12 @@ private fun ActionWidget(w: WidgetConfig.Action, modifier: Modifier) {
     }
 }
 
-fun rateColor(value: Double, sorted: List<Double>, p: Palette): Color =
-    when {
-        value <= sorted[sorted.size / 4] -> p.good
-        value >= sorted[(sorted.size * 0.85).toInt().coerceAtMost(sorted.size - 1)] -> p.bad
-        else -> p.amber
+fun rateColor(pence: Double, limits: PriceLimits, p: Palette): Color =
+    when (limits.levelOf(pence)) {
+        PriceLevel.NEGATIVE -> p.purple
+        PriceLevel.LOW -> p.good
+        PriceLevel.MEDIUM -> p.amber
+        PriceLevel.HIGH -> p.bad
     }
 
 @Composable
@@ -952,17 +953,16 @@ fun cheapest(rates: List<Rate>): Pair<Instant, Double>? =
         ?.let { w -> w.first().start to w.sumOf { it.pence } / 4 }
 
 @Composable
-fun RateBars(rates: List<Rate>, chosen: Rate?, modifier: Modifier) {
+fun RateBars(rates: List<Rate>, limits: PriceLimits, chosen: Rate?, modifier: Modifier) {
     val p = LocalPalette.current
-    val sorted = remember(rates) { rates.map { it.pence }.sorted() }
     Canvas(modifier) {
         if (rates.isEmpty()) return@Canvas
-        val top = sorted.last().coerceAtLeast(1.0)
+        val top = rates.maxOf { it.pence }.coerceAtLeast(1.0)
         val slot = size.width / rates.size
         val bar = slot * 0.68f
         rates.forEachIndexed { i, r ->
             val h = (size.height * (r.pence / top).toFloat()).coerceAtLeast(bar)
-            val color = rateColor(r.pence, sorted, p)
+            val color = rateColor(r.pence, limits, p)
             drawRoundRect(
                 if (chosen == null || chosen == r) color else color.copy(alpha = 0.35f),
                 Offset(i * slot + (slot - bar) / 2, size.height - h),
@@ -1032,6 +1032,7 @@ private fun RatesWidget(w: WidgetConfig.EnergyRates, modifier: Modifier) {
                                     Spacer(Modifier.height(if (size.average) 20.dp else 10.dp))
                                     RateBars(
                                         rates,
+                                        w.limits,
                                         null,
                                         Modifier.weight(1f)
                                             .heightIn(

@@ -26,6 +26,7 @@ data class Palette(
     val blue: Color,
     val good: Color,
     val bad: Color,
+    val purple: Color,
 )
 
 val Dark =
@@ -41,6 +42,7 @@ val Dark =
         Color(0xFF7DB7FF),
         Color(0xFF6FD39A),
         Color(0xFFFF8A78),
+        Color(0xFFA78BFF),
     )
 val Light =
     Palette(
@@ -55,6 +57,7 @@ val Light =
         Color(0xFF2F73C9),
         Color(0xFF1F8A55),
         Color(0xFFCB4A36),
+        Color(0xFF6A45D1),
     )
 
 val LocalPalette = staticCompositionLocalOf { Dark }
