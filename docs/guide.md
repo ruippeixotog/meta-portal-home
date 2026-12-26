@@ -546,7 +546,7 @@ The colours of cards and text are the two palettes in [Theme.kt](../app/src/main
 
 `core/` holds the YAML format and the data sources, and knows nothing about drawing. `app/` draws them.
 
-- **A widget:** add a class to `WidgetConfig` in `Config.kt`, listing the Home Assistant entities it follows, and draw it in `Widgets.kt`. For a detail view, add an entry to `Detail` in `Model.kt` and draw it in `Details.kt`.
+- **A widget:** follow the steps on `Widget` in [Widget.kt](../app/src/main/kotlin/net/ruippeixotog/metaportalhome/ui/widgets/Widget.kt).
 - **A source:** follow the steps on `Source` in [Source.kt](../core/src/main/kotlin/net/ruippeixotog/metaportalhome/core/sources/Source.kt).
 - **Something the assistant can do:** follow the steps on `AssistantTools` in [AssistantTools.kt](../app/src/main/kotlin/net/ruippeixotog/metaportalhome/AssistantTools.kt).
 

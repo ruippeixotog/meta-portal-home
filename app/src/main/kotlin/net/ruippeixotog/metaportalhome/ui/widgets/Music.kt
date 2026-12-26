@@ -1,4 +1,4 @@
-package net.ruippeixotog.metaportalhome.ui
+package net.ruippeixotog.metaportalhome.ui.widgets
 
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.background
@@ -39,6 +39,7 @@ import net.ruippeixotog.metaportalhome.core.sources.Music
 import net.ruippeixotog.metaportalhome.core.sources.MusicProblem
 import net.ruippeixotog.metaportalhome.core.sources.MusicSource
 import net.ruippeixotog.metaportalhome.core.sources.Playback
+import net.ruippeixotog.metaportalhome.ui.*
 
 /** Why the last request for music failed, by its source. */
 private val problems = MutableStateFlow<Map<String, String>>(emptyMap())
@@ -243,7 +244,7 @@ private fun Shelves(source: String, onPlay: () -> Unit = {}) {
 }
 
 @Composable
-fun MusicWidget(w: WidgetConfig.Music, modifier: Modifier) {
+internal fun MusicWidget(w: WidgetConfig.Music, modifier: Modifier) {
     val open = LocalOpen.current
     val p = LocalPalette.current
     val engine = LocalEngine.current

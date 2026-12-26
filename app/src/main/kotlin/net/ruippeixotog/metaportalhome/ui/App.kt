@@ -44,6 +44,7 @@ import net.ruippeixotog.metaportalhome.core.Guard
 import net.ruippeixotog.metaportalhome.core.PageConfig
 import net.ruippeixotog.metaportalhome.core.Sun
 import net.ruippeixotog.metaportalhome.core.ThemeMode
+import net.ruippeixotog.metaportalhome.ui.widgets.Widget
 
 private val gap = 14.dp
 

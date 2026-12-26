@@ -5,6 +5,7 @@ import androidx.compose.material.icons.rounded.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
@@ -20,6 +21,8 @@ import kotlin.math.abs
 import kotlin.math.ln
 import kotlin.math.pow
 import kotlin.math.roundToInt
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
 import net.ruippeixotog.metaportalhome.Engine
@@ -29,6 +32,7 @@ import net.ruippeixotog.metaportalhome.LoginScan
 import net.ruippeixotog.metaportalhome.Settings
 import net.ruippeixotog.metaportalhome.core.DeviceCode
 import net.ruippeixotog.metaportalhome.core.Place
+import net.ruippeixotog.metaportalhome.core.Point
 import net.ruippeixotog.metaportalhome.core.StockRef
 import net.ruippeixotog.metaportalhome.core.WidgetConfig
 import net.ruippeixotog.metaportalhome.core.arr
@@ -37,6 +41,7 @@ import net.ruippeixotog.metaportalhome.core.sources.CalendarEvent
 import net.ruippeixotog.metaportalhome.core.sources.CalendarSource
 import net.ruippeixotog.metaportalhome.core.sources.Entity
 import net.ruippeixotog.metaportalhome.core.sources.HomeSource
+import net.ruippeixotog.metaportalhome.core.sources.Status
 import net.ruippeixotog.metaportalhome.core.sources.WeatherReport
 import net.ruippeixotog.metaportalhome.core.sources.WeatherSource
 import net.ruippeixotog.metaportalhome.core.str
@@ -119,6 +124,25 @@ fun weather(source: String): WeatherReport? =
 fun entity(source: String, id: String?): Entity? {
     val states by home(source).states.collectAsState()
     return states[id]
+}
+
+@Composable
+internal fun rememberHistory(source: String, entity: String, hours: Long): List<Point>? {
+    val home = home(source)
+    val status by home.status.collectAsState()
+    return produceState<List<Point>?>(null, home, entity, hours, status) {
+            if (status == Status.ONLINE)
+                while (true) {
+                    value =
+                        runCatching { home.history(entity, hours) }
+                            .getOrElse {
+                                if (it is CancellationException) throw it
+                                value
+                            }
+                    delay(300_000)
+                }
+        }
+        .value
 }
 
 fun Engine.call(source: String, entity: String, service: String, vararg data: Pair<String, Any>) =
