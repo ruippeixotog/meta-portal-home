@@ -117,23 +117,12 @@ class DemoHome(config: DashboardConfig, private val zone: ZoneId = ZoneId.system
                     id,
                     "2026",
                     buildJsonObject {
-                        val start =
-                            LocalDate.now(zone)
-                                .plusDays(index.toLong())
-                                .atStartOfDay(zone)
-                                .toInstant()
+                        val day = LocalDate.now(zone).plusDays(index.toLong())
                         putJsonArray("rates") {
-                            for (i in 0 until 48) addJsonObject {
-                                val evening = if (i in 32..37) 0.14 else 0.0
-                                put("start", start.plusSeconds(i * 1800L).toString())
-                                put("end", start.plusSeconds((i + 1) * 1800L).toString())
-                                put(
-                                    "value_inc_vat",
-                                    0.215 +
-                                        0.05 * sin((i - 14) / 48.0 * 2 * PI) +
-                                        evening +
-                                        0.01 * sin(i * 2.3),
-                                )
+                            for (rate in sampleRates(day, zone)) addJsonObject {
+                                put("start", rate.start.toString())
+                                put("end", rate.end.toString())
+                                put("value_inc_vat", rate.pence / 100)
                             }
                         }
                     },
@@ -206,6 +195,28 @@ class DemoHome(config: DashboardConfig, private val zone: ZoneId = ZoneId.system
     }
 
     override suspend fun image(path: String): ByteArray? = null
+}
+
+/** A day of electricity prices that are highest in the evening. */
+private fun sampleRates(day: LocalDate, zone: ZoneId): List<Rate> {
+    val start = day.atStartOfDay(zone).toInstant()
+    return List(48) { i ->
+        val evening = if (i in 32..37) 14.0 else 0.0
+        Rate(
+            start.plusSeconds(i * 1800L),
+            start.plusSeconds((i + 1) * 1800L),
+            21.5 + 5 * sin((i - 14) / 48.0 * 2 * PI) + evening + sin(i * 2.3),
+        )
+    }
+}
+
+/** Sample prices, without an account. */
+class DemoEnergy(zone: ZoneId = ZoneId.systemDefault()) : EnergySource {
+    override val rates =
+        MutableStateFlow(
+            LocalDate.now(zone).let { sampleRates(it, zone) + sampleRates(it.plusDays(1), zone) },
+        )
+    override val account: EnergyAccount? = null
 }
 
 class DemoWeather(zone: ZoneId = ZoneId.systemDefault()) : WeatherSource {

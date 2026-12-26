@@ -934,12 +934,16 @@ fun rateColor(pence: Double, limits: PriceLimits, p: Palette): Color =
 
 @Composable
 fun rememberRates(w: WidgetConfig.EnergyRates): List<Rate> {
-    val today = entity(w.source, w.today)
-    val tomorrow = entity(w.source, w.tomorrow)
+    val source = LocalEngine.current.sources[w.source]
+    val rates =
+        if (source is EnergySource) source.rates.collectAsState().value
+        else {
+            val today = entity(w.source, w.today)
+            val tomorrow = entity(w.source, w.tomorrow)
+            remember(today, tomorrow) { listOfNotNull(today, tomorrow).flatMap { it.rates() } }
+        }
     val now by rememberNow()
-    return remember(today, tomorrow, now) {
-        ratesAhead(listOfNotNull(today, tomorrow), now.toInstant())
-    }
+    return remember(rates, now) { rates.ahead(now.toInstant()) }
 }
 
 @Composable

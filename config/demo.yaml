@@ -6,6 +6,7 @@ sources:
   home: {type: homeassistant, name: Home, url: "http://homeassistant.local:8123"}
   calendar: {type: google_calendar}
   markets: {type: stocks}
+  octopus: {type: octopus, tariff: E-1R-AGILE-24-10-01-C}
   weather: {type: open_meteo, latitude: 51.5, longitude: -0.13}
 
 pages:
@@ -39,4 +40,4 @@ pages:
   - title: Money
     widgets:
       - {type: stocks, source: markets, at: [0, 0], size: [5, 8], symbols: [{symbol: VWRL.L, name: All-World ETF}, {symbol: AAPL, name: Apple}, {symbol: EDP.LS, name: EDP}, {symbol: VWCE.DE, name: All-World Acc}, {symbol: MSFT, name: Microsoft}]}
-      - {type: energy_rates, source: home, today: event.rates_today, tomorrow: event.rates_tomorrow, at: [5, 0], size: [7, 8]}
+      - {type: energy_rates, source: octopus, at: [5, 0], size: [7, 8]}

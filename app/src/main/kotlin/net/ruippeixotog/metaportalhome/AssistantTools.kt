@@ -6,6 +6,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import net.ruippeixotog.metaportalhome.core.AccountType
+import net.ruippeixotog.metaportalhome.core.PriceLimits
 import net.ruippeixotog.metaportalhome.core.WidgetConfig
 import net.ruippeixotog.metaportalhome.core.assistant.tools.Accounts
 import net.ruippeixotog.metaportalhome.core.assistant.tools.HomeTools
@@ -14,15 +15,18 @@ import net.ruippeixotog.metaportalhome.core.assistant.tools.Tool
 import net.ruippeixotog.metaportalhome.core.assistant.tools.calendarTool
 import net.ruippeixotog.metaportalhome.core.assistant.tools.dashboardTools
 import net.ruippeixotog.metaportalhome.core.assistant.tools.electricityTool
+import net.ruippeixotog.metaportalhome.core.assistant.tools.energyTools
 import net.ruippeixotog.metaportalhome.core.assistant.tools.locationTool
 import net.ruippeixotog.metaportalhome.core.assistant.tools.stocksTool
 import net.ruippeixotog.metaportalhome.core.assistant.tools.weatherTool
 import net.ruippeixotog.metaportalhome.core.sources.CalendarEvent
 import net.ruippeixotog.metaportalhome.core.sources.CalendarSource
+import net.ruippeixotog.metaportalhome.core.sources.EnergySource
 import net.ruippeixotog.metaportalhome.core.sources.HomeSource
 import net.ruippeixotog.metaportalhome.core.sources.StockBoard
 import net.ruippeixotog.metaportalhome.core.sources.WeatherSource
-import net.ruippeixotog.metaportalhome.core.sources.ratesAhead
+import net.ruippeixotog.metaportalhome.core.sources.ahead
+import net.ruippeixotog.metaportalhome.core.sources.rates
 
 /**
  * What the assistant can do with a layout. To add a tool:
@@ -61,7 +65,9 @@ class AssistantTools(
     suspend fun all(): List<Tool> {
         val reading = scope.launch { refresh() }
         withTimeoutOrNull(if (houseFull.value == true) 1_000 else 2_500) { reading.join() }
-        return house() + listOfNotNull(location(), weather(), calendar(), stocks(), electricity())
+        return house() +
+            listOfNotNull(location(), weather(), calendar(), stocks(), electricity()) +
+            energy()
     }
 
     private fun house(): List<Tool> =
@@ -92,12 +98,38 @@ class AssistantTools(
                 .distinctBy { it.source to it.today }
                 .map { w ->
                     Tariff(w.title, w.limits) {
-                        val states = engine.source<HomeSource>(w.source).states.value
-                        ratesAhead(w.entities.mapNotNull(states::get), Instant.now())
+                        when (val source = engine.sources[w.source]) {
+                            is EnergySource -> source.rates.value
+                            is HomeSource ->
+                                w.entities.mapNotNull(source.states.value::get).flatMap {
+                                    it.rates()
+                                }
+                            else -> emptyList()
+                        }.ahead(Instant.now())
                     }
                 }
-        return if (tariffs.isEmpty()) null else electricityTool(tariffs)
+        val unseen =
+            engine.sourcesOf<EnergySource>().filterKeys {
+                engine.config.widgetsOf<WidgetConfig.EnergyRates>(it).isEmpty()
+            }
+        val all =
+            tariffs +
+                unseen.map { (key, source) ->
+                    Tariff(engine.config.sources.getValue(key).title, PriceLimits()) {
+                        source.rates.value.ahead(Instant.now())
+                    }
+                }
+        return if (all.isEmpty()) null else electricityTool(all)
     }
+
+    /** What the first energy account can tell. */
+    private fun energy(): List<Tool> =
+        engine
+            .sourcesOf<EnergySource>()
+            .values
+            .firstNotNullOfOrNull { it.account }
+            ?.let { energyTools(it) }
+            .orEmpty()
 
     /** The events of a source that some widget shows, or null until they are read. */
     private fun events(key: String): List<CalendarEvent>? {

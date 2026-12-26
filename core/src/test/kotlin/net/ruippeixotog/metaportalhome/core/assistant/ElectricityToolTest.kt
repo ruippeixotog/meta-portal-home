@@ -20,7 +20,8 @@ import net.ruippeixotog.metaportalhome.core.obj
 import net.ruippeixotog.metaportalhome.core.objects
 import net.ruippeixotog.metaportalhome.core.parseObject
 import net.ruippeixotog.metaportalhome.core.sources.Entity
-import net.ruippeixotog.metaportalhome.core.sources.ratesAhead
+import net.ruippeixotog.metaportalhome.core.sources.ahead
+import net.ruippeixotog.metaportalhome.core.sources.rates
 import net.ruippeixotog.metaportalhome.core.str
 
 class ElectricityToolTest {
@@ -39,7 +40,7 @@ class ElectricityToolTest {
         listOf(day(start.plusSeconds(3600), -0.0134, 0.0044, 0.35), day(start, 0.1276, 0.2287))
 
     private fun ask(now: Instant, hours: Double? = null): JsonElement = runBlocking {
-        val tariff = Tariff("Electricity", PriceLimits()) { ratesAhead(days, now) }
+        val tariff = Tariff("Electricity", PriceLimits()) { days.flatMap { it.rates() }.ahead(now) }
         val args = JsonObject(hours?.let { mapOf("hours" to JsonPrimitive(it)) }.orEmpty())
         electricityTool(listOf(tariff), ZoneId.of("Europe/London")).run(args) { false }.answer
     }

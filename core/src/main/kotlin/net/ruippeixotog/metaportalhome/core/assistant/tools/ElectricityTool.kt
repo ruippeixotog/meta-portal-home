@@ -1,6 +1,5 @@
 package net.ruippeixotog.metaportalhome.core.assistant.tools
 
-import java.time.Instant
 import java.time.ZoneId
 import kotlin.math.roundToInt
 import kotlinx.serialization.json.*
@@ -13,8 +12,8 @@ import net.ruippeixotog.metaportalhome.core.sources.cheapest
 class Tariff(val name: String, val limits: PriceLimits, val rates: () -> List<Rate>)
 
 /**
- * Electricity prices by the half hour. Home Assistant's own tools leave them out, as they are in an
- * attribute that it doesn't share with assistants.
+ * Electricity prices by the half hour. Those from Home Assistant are here too, as its own tools
+ * leave them out: they are in an attribute that it doesn't share with assistants.
  */
 fun electricityTool(tariffs: List<Tariff>, zone: ZoneId = ZoneId.systemDefault()) =
     Tool(
@@ -31,8 +30,6 @@ fun electricityTool(tariffs: List<Tariff>, zone: ZoneId = ZoneId.systemDefault()
         val slots = ((args.num("hours") ?: 2.0) * 2).roundToInt().coerceIn(1, 48)
         val known = tariffs.map { it to it.rates() }.filter { (_, rates) -> rates.isNotEmpty() }
         if (known.isEmpty()) return@Tool failure("Electricity prices aren't available right now")
-        fun Instant.local() = atZone(zone).toLocalDateTime().toString()
-        fun pence(price: Double) = (price * 100).roundToInt() / 100.0
         ToolResult(
             buildJsonArray {
                 known.forEach { (tariff, rates) ->
@@ -41,16 +38,16 @@ fun electricityTool(tariffs: List<Tariff>, zone: ZoneId = ZoneId.systemDefault()
                         put("unit", "pence per kWh")
                         cheapest(rates, slots)?.let { (start, average) ->
                             putJsonObject("cheapest") {
-                                put("start", start.local())
-                                put("end", start.plusSeconds(slots * 1800L).local())
-                                put("average_price", pence(average))
+                                put("start", start.local(zone))
+                                put("end", start.plusSeconds(slots * 1800L).local(zone))
+                                put("average_price", hundredths(average))
                             }
                         }
                         putJsonArray("half_hours") {
                             rates.forEach {
                                 addJsonObject {
-                                    put("start", it.start.local())
-                                    put("price", pence(it.pence))
+                                    put("start", it.start.local(zone))
+                                    put("price", hundredths(it.pence))
                                     put("level", tariff.limits.levelOf(it.pence).name.lowercase())
                                 }
                             }

@@ -21,6 +21,7 @@ import net.ruippeixotog.metaportalhome.core.calendarKey
 import net.ruippeixotog.metaportalhome.core.num
 import net.ruippeixotog.metaportalhome.core.sources.CalendarChoice
 import net.ruippeixotog.metaportalhome.core.sources.DemoCalendar
+import net.ruippeixotog.metaportalhome.core.sources.DemoEnergy
 import net.ruippeixotog.metaportalhome.core.sources.DemoHome
 import net.ruippeixotog.metaportalhome.core.sources.DemoMusic
 import net.ruippeixotog.metaportalhome.core.sources.DemoStocks
@@ -28,6 +29,7 @@ import net.ruippeixotog.metaportalhome.core.sources.DemoWeather
 import net.ruippeixotog.metaportalhome.core.sources.GoogleCalendar
 import net.ruippeixotog.metaportalhome.core.sources.HomeAssistant
 import net.ruippeixotog.metaportalhome.core.sources.HomeSource
+import net.ruippeixotog.metaportalhome.core.sources.Octopus
 import net.ruippeixotog.metaportalhome.core.sources.OpenMeteo
 import net.ruippeixotog.metaportalhome.core.sources.Source
 import net.ruippeixotog.metaportalhome.core.sources.Spotify
@@ -104,6 +106,9 @@ class Engine(
             }
             is SourceConfig.Spotify ->
                 if (config.demo) DemoMusic() else Spotify(http, login.session(key), source.speaker)
+            is SourceConfig.Octopus ->
+                if (config.demo) DemoEnergy()
+                else Octopus(http, source.apiKey, source.accountNumber, source.tariff)
             is SourceConfig.OpenMeteo ->
                 if (config.demo) DemoWeather()
                 else OpenMeteo(http, Place(source.latitude, source.longitude))

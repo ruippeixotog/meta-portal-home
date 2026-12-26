@@ -11,6 +11,7 @@ import net.ruippeixotog.metaportalhome.core.assistant.WakePhrases
 import net.ruippeixotog.metaportalhome.core.assistant.tools.HomeRisk
 import net.ruippeixotog.metaportalhome.core.sources.GoogleCalendar
 import net.ruippeixotog.metaportalhome.core.sources.HomeAssistant
+import net.ruippeixotog.metaportalhome.core.sources.Octopus
 import net.ruippeixotog.metaportalhome.core.sources.OpenMeteo
 
 /**
@@ -167,6 +168,22 @@ sealed interface SourceConfig {
 
         override val account
             get() = AccountType.SPOTIFY
+    }
+
+    /**
+     * Octopus Energy. The [apiKey] opens the customer's account, which is their first unless
+     * [accountNumber] says which. Without a key, only the prices of a [tariff] are known.
+     */
+    @Serializable
+    @SerialName("octopus")
+    data class Octopus(
+        override val name: String? = null,
+        @SerialName("api_key") val apiKey: String = "",
+        @SerialName("account") val accountNumber: String? = null,
+        val tariff: String? = null,
+    ) : SourceConfig {
+        override val title
+            get() = listOfNotNull("Octopus Energy", name).joinToString(" - ")
     }
 
     /** Weather forecasts for one place. */
@@ -333,14 +350,17 @@ sealed interface WidgetConfig {
             get() = listOf(entity)
     }
 
-    /** Half-hourly electricity prices, from the Octopus Energy integration's rate events. */
+    /**
+     * Half-hourly electricity prices, from an Octopus Energy source. From Home Assistant, they are
+     * those of its Octopus Energy integration's rate events, [today] and [tomorrow].
+     */
     @Serializable
     @SerialName("energy_rates")
     data class EnergyRates(
         override val at: List<Int>,
         override val size: List<Int>,
         override val source: String,
-        val today: String,
+        val today: String? = null,
         val tomorrow: String? = null,
         val title: String = "Electricity",
         val limits: PriceLimits = PriceLimits(),
@@ -477,6 +497,21 @@ object ConfigParser {
             if (!page.matches(Regex("https://\\S+")))
                 fail("sources.$key.phone_page: '$page' must start with https://")
         }
+        for ((key, source) in config.sources) {
+            if (source !is SourceConfig.Octopus) continue
+            if (source.apiKey.isEmpty() == (source.tariff == null))
+                fail("sources.$key: needs either an api_key or a tariff")
+            if (source.accountNumber != null && source.apiKey.isEmpty())
+                fail("sources.$key.account: needs an api_key")
+            if (source.accountNumber?.matches(Regex("[A-Z0-9]+-[A-Z0-9]+")) == false)
+                fail(
+                    "sources.$key.account: '${source.accountNumber}' is not an account number such as A-1234ABCD",
+                )
+            if (source.tariff != null && Octopus.productOf(source.tariff) == null)
+                fail(
+                    "sources.$key.tariff: '${source.tariff}' is not a tariff's code, such as E-1R-AGILE-24-10-01-C",
+                )
+        }
         for (type in AccountType.entries) checkAccounts(type, config)
         for (page in config.pages) checkPage(page, config)
     }
@@ -530,9 +565,18 @@ object ConfigParser {
                     is WidgetConfig.Stocks -> source is SourceConfig.Stocks
                     is WidgetConfig.Weather -> source is SourceConfig.OpenMeteo
                     is WidgetConfig.Music -> source is SourceConfig.Spotify
+                    is WidgetConfig.EnergyRates ->
+                        source is SourceConfig.Octopus || source is SourceConfig.HomeAssistant
                     else -> source is SourceConfig.HomeAssistant
                 }
             if (!ok) fail("$where: source '$key' is of the wrong type for this widget")
+            if (widget is WidgetConfig.EnergyRates) {
+                val fromHome = source is SourceConfig.HomeAssistant
+                if (fromHome && widget.today == null)
+                    fail("$where: today is needed when the source is a Home Assistant")
+                if (!fromHome && widget.entities.isNotEmpty())
+                    fail("$where: today and tomorrow are only for a Home Assistant")
+            }
         }
     }
 }

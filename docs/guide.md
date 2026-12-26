@@ -8,6 +8,7 @@
 - [Connect Google Calendar](#connect-google-calendar)
 - [Stocks](#stocks)
 - [Weather](#weather)
+- [Connect Octopus Energy](#connect-octopus-energy)
 - [Settings on the device](#settings-on-the-device)
 - [Make it the home screen](#make-it-the-home-screen)
 - [Themes and the time of day](#themes-and-the-time-of-day)
@@ -25,6 +26,7 @@
 | Home Assistant (optional) | A server the Portal can reach, and a user to sign in with |
 | Google Calendar (optional) | A Google Cloud project with an OAuth client. It is free and takes a few minutes. See [Connect Google Calendar](#connect-google-calendar) |
 | Stocks (optional) | Nothing. Prices need no account |
+| Octopus Energy (optional) | An API key from your account, in Great Britain. See [Connect Octopus Energy](#connect-octopus-energy) |
 | Voice assistant (optional) | A Gemini API key. See [Set up the voice assistant](#set-up-the-voice-assistant) |
 
 ## Install the app
@@ -59,7 +61,7 @@ The release build is signed with your computer's Android debug key. To update fr
 
 ## Send your layout
 
-The layout is one YAML file. Copy [config/demo.yaml](../config/demo.yaml) to `private/home.yaml`, delete the `demo: true` line, and edit it. Git ignores the `private/` folder, which matters because the layout can hold a Google client secret.
+The layout is one YAML file. Copy [config/demo.yaml](../config/demo.yaml) to `private/home.yaml`, delete the `demo: true` line, and edit it. Git ignores the `private/` folder, which matters because the layout can hold keys and a Google client secret.
 
 **Over USB.** Open the app once first, so that its folder exists:
 
@@ -152,6 +154,7 @@ Widgets refer to a source by the name you give it. You can have several of the s
 | `google_calendar` | `client_id` and `client_secret`, from [Google Cloud](#connect-google-calendar). `name` |
 | `stocks` | `name` |
 | `open_meteo` | `latitude` and `longitude` (required), in degrees. South and west are negative. `name` |
+| `octopus` | Either `api_key`, from your Octopus account, or `tariff`, the code of a tariff to show the prices of. `account`, the account's number, if the key opens several. `name`. See [Connect Octopus Energy](#connect-octopus-energy) |
 | `spotify` | `client_id`, from [Spotify](#connect-spotify). `speaker`, where music starts when nothing has played yet. `phone_page`, to [sign in with a phone](#connect-spotify). `name` |
 
 ### Pages and the grid
@@ -183,14 +186,14 @@ All of them need `at` and `size`, and all but the clock need `source`. Where `na
 | `climate` | A thermostat, with its target temperature | `entity` (required), `name` |
 | `media` | A TV or speaker | `entity` (required), `name` |
 | `action` | A button that runs a scene, script or button | `entity` (required), `name`, `icon` |
-| `energy_rates` | Half-hourly electricity prices, with the cheapest two hours | `today` (required) and `tomorrow`, the day-rates `event` entities of the Octopus Energy integration. `title` (`Electricity` by default), `limits`. See below |
+| `energy_rates` | Half-hourly electricity prices, with the cheapest two hours | `title` (`Electricity` by default), `limits`. See below |
 | `calendar` | Google Calendar events | `view`, `calendars`. See below |
 | `stocks` | Prices and the day's change | `symbols` (required, each with `symbol` and an optional `name`), `title` (`Markets` by default) |
 | `music` | What is playing on Spotify, with controls. Larger sizes add the speaker and a bigger cover. With nothing playing, what you played last | None |
 
 `calendar` has three views: `today` (the default), `agenda` for the next seven days in one list, and `week` for a column per day, which suits a whole page. Where seven columns don't fit, the week scrolls sideways. `calendars` gives the calendars one widget starts with, by their exact names. The sliders icon on the widget changes them on the device. An event in several of them is listed once, with the colours of them all.
 
-`energy_rates` colours each half hour by its price in pence per kWh: red above `high`, yellow above `medium`, purple at 0 or below, and green for the rest. To change the limits, add `limits: {medium: 20, high: 30}`, which shows the defaults.
+`energy_rates` colours each half hour by its price in pence per kWh: red above `high`, yellow above `medium`, purple at 0 or below, and green for the rest. To change the limits, add `limits: {medium: 20, high: 30}`, which shows the defaults. Its source is an [`octopus`](#connect-octopus-energy) one. It can also be a Home Assistant with the Octopus Energy integration: then add `today` (required) and `tomorrow`, the integration's day-rates `event` entities.
 
 ![A page of lights, sensors, a thermostat, switches and actions, with sample data](images/rooms.jpg)
 
@@ -277,6 +280,36 @@ sources:
 
 The forecast is read every 15 minutes, in °C and km/h. A day's icon shows the most severe weather expected in it, so a day with a little drizzle shows rain.
 
+## Connect Octopus Energy
+
+This works with Octopus Energy in Great Britain. In your account on their website, find **API access** under your personal details, create a key, and add it to the layout:
+
+```yaml
+sources:
+  octopus: {type: octopus, api_key: "…"}
+```
+
+The app finds your account, meters and tariff by itself, and follows a change of tariff within six hours. Use it in an `energy_rates` widget. Prices are read every 15 minutes. On Agile Octopus, tomorrow's appear in the afternoon, when Octopus publishes them.
+
+The [voice assistant](#set-up-the-voice-assistant) can then also tell you about:
+
+- What you used and what it cost, for electricity, gas and export, on any days in the past. Meter readings arrive the day after
+- Your balance, tariffs, regular payment, last bill and Octopoints
+- The power in use now, if you have an Octopus Home Mini
+- Coming Saving Sessions. Joining them is done in the Octopus app. These come from an API that Octopus doesn't document, so they could stop working
+- When the local grid will be greenest
+
+Costs are worked out from the readings and the tariff's prices, so a bill can differ slightly. Tariffs with separate day and night meters, such as Economy 7, have no prices.
+
+The key can also change things in your account, although the app only reads. Keep it private, and remember that anyone who talks to the Portal can ask about the account.
+
+To show prices without a key, give the code of a tariff. The last letter is the region, such as `C` for London:
+
+```yaml
+sources:
+  octopus: {type: octopus, tariff: E-1R-AGILE-24-10-01-C}
+```
+
 ## Connect Spotify
 
 You need Spotify Premium and an app registered with Spotify, which is free.
@@ -313,7 +346,7 @@ Say **"Hey Portal"** and ask, in any language Gemini speaks. The answer is spoke
 
 3. Turn on **"Hey Portal"** in **Settings → Voice assistant**, and allow the microphone. Without this, the assistant works only from the microphone button.
 
-It can tell you about the house, the weather, your calendar, your stocks, electricity prices and where you are, and it searches the web for the rest. It can't change your calendar or play music.
+It can tell you about the house, the weather, your calendar, your stocks, your energy and where you are, and it searches the web for the rest. It can't change your calendar or play music.
 
 A key without billing is free, with [limits](https://aistudio.google.com/docs/rate-limits) that Google sets. Web searches run out first, and the assistant tells you when they do.
 
@@ -497,7 +530,7 @@ Format the code with `./gradlew ktfmtFormat`. Run the tests with `./gradlew :cor
 | "Layout not updated" at the bottom left | The message names the line or widget. The last good layout stays until the file is corrected |
 | `adb push` says the folder doesn't exist | Open the app once, then try again |
 | "Can’t be reached, trying again" | Open the Home Assistant address in the Portal's own browser. A name that only works over a VPN won't work unless the Portal is on it |
-| A widget shows `—` | The entity's name is wrong, or it is unavailable in Home Assistant |
+| A widget shows `—` | The entity's name is wrong, or it is unavailable in Home Assistant. For electricity prices, check the Octopus key or tariff |
 | Google sign-in works but no events appear | The Calendar API may not be enabled in the client's project, or no calendar is turned on under the widget's sliders icon |
 | "Hey Portal" does nothing | The microphone at the bottom right is crossed out when the app isn't listening. Check the switch in **Settings → Voice assistant**. Background noise and distance make the phrase harder to recognise, so try the microphone button too |
 | "Gemini doesn’t offer the layout’s model" | Correct `model` under `assistant` in the layout |
