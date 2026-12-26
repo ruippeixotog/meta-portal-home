@@ -65,8 +65,12 @@ data class Entity(
     val isOn
         get() = state !in setOf("off", "unavailable", "unknown", "idle", "standby")
 
+    /** Home Assistant ignores requests for a device that it can't reach. */
+    val reachable
+        get() = state != "unavailable"
+
     val available
-        get() = state != "unavailable" && state != "unknown"
+        get() = reachable && state != "unknown"
 
     val number
         get() = state.toDoubleOrNull()

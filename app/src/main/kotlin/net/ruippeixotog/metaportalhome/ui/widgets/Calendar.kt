@@ -31,6 +31,14 @@ import net.ruippeixotog.metaportalhome.ui.*
 private val zone
     get() = ZoneId.systemDefault()
 
+/** When it ends, with the date unless that is on the day of [from]. */
+private fun CalendarEvent.ending(from: Instant) =
+    if (on(from.atZone(zone).toLocalDate().plusDays(1), zone)) end.show("EEE d MMM, HH:mm")
+    else end.clock()
+
+private val CalendarEvent.times
+    get() = "${start.clock()} – ${ending(start)}"
+
 @Composable
 internal fun CalendarWidget(w: WidgetConfig.Calendar, modifier: Modifier) {
     val events = calendarEvents(w)
@@ -172,8 +180,7 @@ private fun EventRow(e: CalendarEvent, now: Instant) {
         Column(Modifier.padding(start = 14.dp)) {
             Words(e.title, type(19.sp, 600))
             Words(
-                if (current) "Now, until ${e.end.clock()}"
-                else "${e.start.clock()} – ${e.end.clock()}",
+                if (current) "Now, until ${e.ending(now)}" else e.times,
                 Type.label,
                 soft,
                 least = 13.sp,
@@ -257,7 +264,9 @@ private fun WeekDay(day: LocalDate, today: Boolean, events: List<CalendarEvent>,
                         .padding(horizontal = 12.dp, vertical = 10.dp),
                 ) {
                     Words(
-                        if (e.start < start) "Until ${e.end.clock()}" else e.start.clock(),
+                        if (e.start >= start) e.start.clock()
+                        else if (e.on(day.plusDays(1), zone)) "All day"
+                        else "Until ${e.end.clock()}",
                         type(15.sp, 600),
                         soft,
                     )
@@ -278,7 +287,7 @@ internal fun EventDetail(e: CalendarEvent) {
                 if (e.start.show("d M") == last.show("d M"))
                     "${e.start.show("EEEE, d MMMM")}, all day"
                 else "${e.start.show("EEE d MMM")} – ${last.show("EEE d MMM")}"
-            } else "${e.start.show("EEEE, d MMMM")}, ${e.start.clock()} – ${e.end.clock()}",
+            } else "${e.start.show("EEEE, d MMMM")}, ${e.times}",
         )
         e.calendars.forEach {
             Row(verticalAlignment = Alignment.CenterVertically) {

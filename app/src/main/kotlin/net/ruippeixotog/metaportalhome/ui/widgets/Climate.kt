@@ -18,6 +18,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import net.ruippeixotog.metaportalhome.core.*
 import net.ruippeixotog.metaportalhome.core.sources.*
 import net.ruippeixotog.metaportalhome.ui.*
@@ -43,18 +45,20 @@ internal fun hvacName(mode: String) =
         else -> mode.replace('_', ' ').replaceFirstChar { it.uppercase() }
     }
 
-/** The target temperature as asked for on screen, sent once the presses stop. */
+/**
+ * The target temperature as asked for on screen, sent once the presses stop. It is shown until the
+ * thermostat reports it, or for a few seconds when it never does.
+ */
 @Composable
 internal fun rememberTarget(source: String, e: Entity?): Pair<Double?, (Int) -> Unit> {
     val engine = LocalEngine.current
-    val real = e?.attributes?.num("temperature")
+    val real by rememberUpdatedState(e?.attributes?.num("temperature"))
     var asked by remember { mutableStateOf<Double?>(null) }
-    LaunchedEffect(real) { asked = null }
     LaunchedEffect(asked) {
         val value = asked ?: return@LaunchedEffect
         delay(700)
         engine.call(source, e!!.id, "set_temperature", "temperature" to value)
-        delay(5_000)
+        withTimeoutOrNull(5_000) { snapshotFlow { real }.first { it == value } }
         asked = null
     }
     return (asked ?: real) to

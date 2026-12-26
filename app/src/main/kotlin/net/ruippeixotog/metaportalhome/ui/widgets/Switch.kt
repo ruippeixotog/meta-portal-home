@@ -11,7 +11,6 @@ import net.ruippeixotog.metaportalhome.ui.*
 
 @Composable
 internal fun SwitchWidget(w: WidgetConfig.Switch, modifier: Modifier) {
-    val engine = LocalEngine.current
     val open = LocalOpen.current
     val p = LocalPalette.current
     val e = entity(w.source, w.entity)
@@ -21,15 +20,11 @@ internal fun SwitchWidget(w: WidgetConfig.Switch, modifier: Modifier) {
     Card(modifier, { open(Detail.Switch(w.source, w)) }) {
         Tile(
             badge = { Badge(icon(w.icon, Icons.Rounded.Power), name, on, p.amber, it) },
-            control = {
-                Toggle(on, "Switch $name") {
-                    engine.call(w.source, w.entity, if (it) "turn_on" else "turn_off")
-                }
-            },
+            control = { PowerToggle(w.source, e, name) },
         ) {
             TileWords(
                 name,
-                (if (on) "On" else "Off") +
+                e.status() +
                     (power
                         ?.takeIf { it.available }
                         ?.reading()
@@ -41,17 +36,14 @@ internal fun SwitchWidget(w: WidgetConfig.Switch, modifier: Modifier) {
 
 @Composable
 internal fun SwitchDetail(d: Detail.Switch) {
-    val engine = LocalEngine.current
     val w = d.widget
     val e = entity(d.source, w.entity)
     val name = w.name ?: e?.name.orEmpty()
     val power = w.power?.let { entity(d.source, it) }
     var scrub by remember { mutableStateOf<Point?>(null) }
     Column(Modifier.width(if (power != null) 760.dp else 520.dp)) {
-        Heading(name, e?.let { "${if (it.isOn) "On" else "Off"} · changed ${since(it.changed)}" }) {
-            Toggle(e?.isOn == true, "Switch $name") {
-                engine.call(d.source, w.entity, if (it) "turn_on" else "turn_off")
-            }
+        Heading(name, e?.let { "${it.status()} · changed ${since(it.changed)}" }) {
+            PowerToggle(d.source, e, name)
         }
         if (power != null) {
             val (value, unit) = power.reading()

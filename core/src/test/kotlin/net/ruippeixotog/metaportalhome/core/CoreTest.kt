@@ -8,6 +8,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.Dispatchers
@@ -21,6 +22,7 @@ import kotlinx.serialization.json.jsonObject
 import net.ruippeixotog.metaportalhome.core.sources.CalendarChoice
 import net.ruippeixotog.metaportalhome.core.sources.CalendarEvent
 import net.ruippeixotog.metaportalhome.core.sources.CalendarInfo
+import net.ruippeixotog.metaportalhome.core.sources.Entity
 import net.ruippeixotog.metaportalhome.core.sources.GoogleCalendar
 import net.ruippeixotog.metaportalhome.core.sources.HomeAssistant
 import net.ruippeixotog.metaportalhome.core.sources.OpenMeteo
@@ -151,6 +153,25 @@ class ParsingTest {
 
     private fun event(text: String) =
         GoogleCalendar.parseEvent(json.parseToJsonElement(text).jsonObject, calendar, zone)
+
+    @Test
+    fun `an event until midnight is not on the next day`() {
+        val evening =
+            event(
+                """{"id":"1","start":{"dateTime":"2026-07-01T20:00:00+01:00"},"end":{"dateTime":"2026-07-02T00:00:00+01:00"}}""",
+            )!!
+        assertTrue(evening.on(LocalDate.of(2026, 7, 1), zone))
+        assertFalse(evening.on(LocalDate.of(2026, 7, 2), zone))
+    }
+
+    @Test
+    fun `a device that is off can be reached`() {
+        val (off, unknown, unavailable) =
+            listOf("off", "unknown", "unavailable").map { Entity("switch.heater", it) }
+        assertTrue(off.reachable && off.available)
+        assertTrue(unknown.reachable && !unknown.available)
+        assertFalse(unavailable.reachable || unavailable.available || unavailable.isOn)
+    }
 
     @Test
     fun `calendar events`() {

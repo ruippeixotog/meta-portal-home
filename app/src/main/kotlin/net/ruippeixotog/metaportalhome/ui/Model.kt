@@ -179,23 +179,25 @@ fun Engine.dim(source: String, entity: String, level: Float) =
             home.call("light", "turn_on", entity, mapOf("brightness_pct" to JsonPrimitive(percent)))
     }
 
-/** Turns a light on or off, after any change of brightness still on its way. */
-fun Engine.light(source: String, entity: String, on: Boolean) =
+/** Turns a device on or off, after any change of brightness still on its way. */
+fun Engine.power(source: String, entity: String, on: Boolean) =
     actLive("$source/$entity") {
-        source<HomeSource>(source).call("light", if (on) "turn_on" else "turn_off", entity)
+        source<HomeSource>(source)
+            .call(entity.substringBefore('.'), if (on) "turn_on" else "turn_off", entity)
     }
 
 val Entity.brightness: Float
     get() = if (state != "on") 0f else ((attributes.num("brightness") ?: 255.0) / 255).toFloat()
+
+/** What a light can do, which is nothing while it can't be reached. */
+private val Entity.modes
+    get() = if (reachable) attributes.strings("supported_color_modes") else emptyList()
 val Entity.dimmable
-    get() = attributes.strings("supported_color_modes").any { it != "onoff" }
+    get() = modes.any { it != "onoff" }
 val Entity.warmth
-    get() = "color_temp" in attributes.strings("supported_color_modes")
+    get() = "color_temp" in modes
 val Entity.colourful
-    get() =
-        attributes.strings("supported_color_modes").any {
-            it in setOf("hs", "xy", "rgb", "rgbw", "rgbww")
-        }
+    get() = modes.any { it in setOf("hs", "xy", "rgb", "rgbw", "rgbww") }
 
 fun kelvin(k: Double): Color {
     val t = k / 100
@@ -217,6 +219,15 @@ fun Entity.glow(other: Color): Color {
         else -> other
     }
 }
+
+/** How a device is, in words. [known] describes it when Home Assistant knows its state. */
+fun Entity?.status(known: (Entity) -> String = { if (it.isOn) "On" else "Off" }): String =
+    when {
+        this == null -> "—"
+        !reachable -> "Unavailable"
+        !available -> "Unknown"
+        else -> known(this)
+    }
 
 /** A sensor's state as a value and its unit. */
 fun Entity.reading(): Pair<String, String> {

@@ -29,6 +29,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 import net.ruippeixotog.metaportalhome.core.*
+import net.ruippeixotog.metaportalhome.core.sources.Entity
 import net.ruippeixotog.metaportalhome.ui.*
 
 @Composable
@@ -75,7 +76,7 @@ internal fun LightWidget(w: WidgetConfig.Light, modifier: Modifier) {
         Tile(place.edgePadding(20.dp), 56.dp, badge = { Spacer(Modifier.size(it)) }) {
             TileWords(
                 name,
-                if (!on) "Off" else if (dimmable) "${(level * 100).roundToInt()}%" else "On",
+                e.lit(level),
                 title,
                 detail,
             )
@@ -129,13 +130,17 @@ internal fun LightWidget(w: WidgetConfig.Light, modifier: Modifier) {
                         p.amber,
                         it,
                         if (on) strong else null,
-                    ) {
-                        engine.light(w.source, w.entity, !on)
-                    }
+                        { engine.power(w.source, w.entity, !on) }.takeIf { e?.reachable == true },
+                    )
                 },
             )
         }
     }
+}
+
+/** How a light is, with [level] in place of its own brightness. */
+private fun Entity?.lit(level: Float) = status {
+    if (level == 0f) "Off" else if (it.dimmable) "${(level * 100).roundToInt()}%" else "On"
 }
 
 private val LitInk = Color(0xFF2A1F0E)
@@ -164,12 +169,7 @@ internal fun LightDetail(d: Detail.Light) {
     val level = held.value ?: e.brightness
     fun set(vararg data: Pair<String, Any>) = engine.call(d.source, d.entity, "turn_on", *data)
     Column(Modifier.width(600.dp)) {
-        Heading(
-            d.name,
-            if (level == 0f) "Off" else if (e.dimmable) "${(level * 100).roundToInt()}%" else "On",
-        ) {
-            Toggle(e.isOn, "Switch ${d.name}") { engine.light(d.source, d.entity, it) }
-        }
+        Heading(d.name, e.lit(level)) { PowerToggle(d.source, e, d.name) }
         if (e.dimmable) {
             val glow = e.glow(p.amber)
             Words("Brightness", Type.label, soft, Modifier.padding(bottom = 8.dp))

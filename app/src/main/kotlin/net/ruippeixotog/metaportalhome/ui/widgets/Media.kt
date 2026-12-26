@@ -67,16 +67,16 @@ internal fun MediaWidget(w: WidgetConfig.Media, modifier: Modifier) {
                     ) {
                         engine.call(w.source, w.entity, "media_play_pause")
                     }
-                else
+                else if (e?.reachable == true)
                     Badge(Icons.Rounded.PowerSettingsNew, "Turn on $name", false, p.blue, size) {
-                        engine.call(w.source, w.entity, "turn_on")
+                        engine.power(w.source, w.entity, true)
                     }
             },
         ) {
             TileWords(
                 if (active) title ?: name else name,
                 if (active) e.attributes.str("media_artist") ?: if (title != null) name else "On"
-                else "Off",
+                else e.status(),
             )
         }
     }
@@ -93,9 +93,8 @@ internal fun MediaDetail(d: Detail.Media) {
     val features = e.attributes.num("supported_features")?.toLong() ?: 0
     fun can(bit: Int) = features and bit.toLong() != 0L
     Column(Modifier.width(620.dp)) {
-        Heading(d.name, if (e.isOn) hvacName(e.state) else "Off") {
-            if (can(128) || can(256))
-                Toggle(e.isOn, "Switch ${d.name}") { send(if (it) "turn_on" else "turn_off") }
+        Heading(d.name, e.status { if (it.isOn) hvacName(it.state) else "Off" }) {
+            if (can(128) || can(256)) PowerToggle(d.source, e, d.name)
         }
         if (e.isOn) {
             Row(
