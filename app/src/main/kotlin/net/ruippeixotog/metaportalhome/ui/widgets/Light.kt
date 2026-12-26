@@ -150,15 +150,10 @@ private fun Modifier.clip(part: (Size) -> Rect, op: ClipOp) = drawWithContent {
     clipRect(left, top, right, bottom, op) { this@drawWithContent.drawContent() }
 }
 
-/**
- * The part of a light's tile that shows its [level], along the longest side. Some lights stop just
- * short of full, at 254 of 255, so whatever rounds to 100% fills the tile.
- */
-private fun litPart(size: Size, level: Float): Rect {
-    val share = if (level >= 0.995f) 1f else level
-    return if (size.width > size.height) Rect(0f, 0f, size.width * share, size.height)
-    else Rect(0f, size.height * (1 - share), size.width, size.height)
-}
+/** The part of a light's tile that shows its [level], along the longest side. */
+private fun litPart(size: Size, level: Float): Rect =
+    if (size.width > size.height) Rect(0f, 0f, size.width * level, size.height)
+    else Rect(0f, size.height * (1 - level), size.width, size.height)
 
 @Composable
 internal fun LightDetail(d: Detail.Light) {

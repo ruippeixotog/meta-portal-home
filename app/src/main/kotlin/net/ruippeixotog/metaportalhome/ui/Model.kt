@@ -182,8 +182,18 @@ fun Engine.power(source: String, entity: String, on: Boolean) =
             .call(entity.substringBefore('.'), if (on) "turn_on" else "turn_off", entity)
     }
 
+/**
+ * A light's brightness from 0 to 1, where 0 is off.
+ *
+ * Home Assistant counts brightness up to 255, but many bulbs, such as Zigbee ones, only go up to
+ * 254. Some of them report 254 when set to 100%, so whatever rounds to 100% is full.
+ */
 val Entity.brightness: Float
-    get() = if (state != "on") 0f else ((attributes.num("brightness") ?: 255.0) / 255).toFloat()
+    get() {
+        if (state != "on") return 0f
+        val level = ((attributes.num("brightness") ?: 255.0) / 255).toFloat()
+        return if (level >= 0.995f) 1f else level
+    }
 
 /** What a light can do, which is nothing while it can't be reached. */
 private val Entity.modes
