@@ -4,8 +4,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -69,8 +70,7 @@ internal fun <T> Choice(
 /** A line of text to type, finished with the keyboard's Done. [hint] shows while it is empty. */
 @Composable
 internal fun Field(
-    text: String,
-    onChange: (String) -> Unit,
+    text: TextFieldState,
     type: KeyboardType,
     modifier: Modifier = Modifier,
     hint: String = "",
@@ -79,10 +79,9 @@ internal fun Field(
     val p = LocalPalette.current
     BasicTextField(
         text,
-        onChange,
         modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(p.raised),
         textStyle = Type.body.copy(color = p.ink),
-        singleLine = true,
+        lineLimits = TextFieldLineLimits.SingleLine,
         cursorBrush = SolidColor(p.amber),
         keyboardOptions =
             KeyboardOptions(
@@ -90,12 +89,13 @@ internal fun Field(
                 keyboardType = type,
                 imeAction = ImeAction.Done,
             ),
-        keyboardActions = KeyboardActions(onDone = { onDone() }),
-    ) { inner ->
-        // Inside the field, so that a press on the padding also starts typing.
-        Box(Modifier.fillMaxWidth().padding(20.dp)) {
-            if (text.isEmpty()) Words(hint, Type.body, p.soft)
-            inner()
-        }
-    }
+        onKeyboardAction = { onDone() },
+        decorator = { inner ->
+            // Inside the field, so that a press on the padding also starts typing.
+            Box(Modifier.fillMaxWidth().padding(20.dp)) {
+                if (text.text.isEmpty()) Words(hint, Type.body, p.soft)
+                inner()
+            }
+        },
+    )
 }

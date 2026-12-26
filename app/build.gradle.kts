@@ -4,7 +4,6 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
     id("com.android.application")
-    kotlin("android")
     kotlin("plugin.compose")
 }
 
@@ -41,7 +40,7 @@ androidComponents.onVariants {
 
 android {
     namespace = "net.ruippeixotog.metaportalhome"
-    compileSdk = 35
+    compileSdk { version = release(37) { minorApiLevel = 1 } }
     defaultConfig {
         applicationId = "net.ruippeixotog.metaportalhome"
         minSdk = 28
@@ -54,6 +53,7 @@ android {
     buildTypes {
         release {
             isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
@@ -66,7 +66,7 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     buildFeatures { compose = true }
-    sourceSets["main"].assets.srcDir("../config")
+    sourceSets["main"].assets.directories += "../config"
     packaging { resources.excludes += "/META-INF/{AL2.0,LGPL2.1,versions/**}" }
     // The app is only for Portal, which is an ARM device.
     lint { disable += listOf("ExpiredTargetSdkVersion", "ChromeOsAbiSupport") }
@@ -76,13 +76,13 @@ kotlin { compilerOptions { jvmTarget = JvmTarget.JVM_17 } }
 
 dependencies {
     implementation(project(":core"))
-    implementation(platform("androidx.compose:compose-bom:2025.09.01"))
+    implementation(platform("androidx.compose:compose-bom:2026.12.00"))
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
-    implementation("androidx.activity:activity-compose:1.10.1")
-    implementation("com.google.zxing:core:3.5.3")
+    implementation("androidx.activity:activity-compose:1.13.1")
+    implementation("com.google.zxing:core:3.6.0")
     implementation("com.alphacephei:vosk-android:0.3.75") { exclude(group = "net.java.dev.jna") }
-    implementation("net.java.dev.jna:jna:5.18.1@aar")
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
+    implementation("net.java.dev.jna:jna:5.19.1@aar")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
 }

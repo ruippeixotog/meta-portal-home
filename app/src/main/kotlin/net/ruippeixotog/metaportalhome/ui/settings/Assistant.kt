@@ -1,6 +1,7 @@
 package net.ruippeixotog.metaportalhome.ui.settings
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
@@ -109,15 +110,15 @@ internal fun AssistantSettings(settings: Settings) {
 internal fun GeminiKeyDetail() {
     val assistant = LocalAssistant.current
     val open = LocalOpen.current
-    var text by remember { mutableStateOf("") }
+    val text = rememberTextFieldState()
     Column(Modifier.width(720.dp)) {
         Heading(
             "Set up the voice assistant",
             "On your phone or computer, create a free key at aistudio.google.com/apikey, then type it here",
         )
-        Field(text, { text = it }, KeyboardType.Password) {
-            if (text.isNotBlank()) {
-                assistant.key.set(text)
+        Field(text, KeyboardType.Password) {
+            if (text.text.isNotBlank()) {
+                assistant.key.set(text.text.toString())
                 open(Detail.Settings(SettingsSection.ASSISTANT))
             }
         }

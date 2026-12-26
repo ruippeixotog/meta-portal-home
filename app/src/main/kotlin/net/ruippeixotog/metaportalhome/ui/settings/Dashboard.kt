@@ -1,6 +1,7 @@
 package net.ruippeixotog.metaportalhome.ui.settings
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -40,9 +41,9 @@ internal fun DashboardSettings(settings: Settings, layout: Layout) {
         Toggle(isHome, "Home app", home::set)
     }
     Group("Layout address", "Leave empty to use the file sent over USB") {
-        var text by remember { mutableStateOf(url) }
+        val text = rememberTextFieldState(url)
         val save = {
-            settings.setLayoutUrl(text)
+            settings.setLayoutUrl(text.text.toString())
             focus.clearFocus()
         }
         Column {
@@ -50,8 +51,8 @@ internal fun DashboardSettings(settings: Settings, layout: Layout) {
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Field(text, { text = it }, KeyboardType.Uri, Modifier.weight(1f), "https://", save)
-                if (text.trim() != url) Pill("Save", chosen = true, onClick = save)
+                Field(text, KeyboardType.Uri, Modifier.weight(1f), "https://", save)
+                if (text.text.trim().toString() != url) Pill("Save", chosen = true, onClick = save)
             }
             error?.let {
                 Words(
