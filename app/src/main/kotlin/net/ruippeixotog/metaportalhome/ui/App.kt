@@ -44,6 +44,7 @@ import net.ruippeixotog.metaportalhome.core.Guard
 import net.ruippeixotog.metaportalhome.core.PageConfig
 import net.ruippeixotog.metaportalhome.core.Sun
 import net.ruippeixotog.metaportalhome.core.ThemeMode
+import net.ruippeixotog.metaportalhome.ui.settings.SettingsSection
 import net.ruippeixotog.metaportalhome.ui.widgets.Widget
 
 private val gap = 14.dp
@@ -115,7 +116,7 @@ fun App(
             if (detail is Detail.Settings) afterSignIn = Detail.Settings(SettingsSection.ACCOUNTS)
             detail = login
         } else {
-            if (detail.isSignIn) detail = afterSignIn
+            if (detail is Detail.SignIn) detail = afterSignIn
             afterSignIn = null
         }
     }
@@ -279,7 +280,7 @@ fun App(
                 Sheet(
                     detail,
                     {
-                        if (detail.isSignIn) engine.login.cancel()
+                        if (detail is Detail.SignIn) engine.login.cancel()
                         detail = null
                     },
                 ) {
@@ -293,13 +294,6 @@ fun App(
         }
     }
 }
-
-private val Detail?.isSignIn
-    get() =
-        this is Detail.SignInCode ||
-            this is Detail.SignInScan ||
-            this is Detail.SignInForm ||
-            this is Detail.SignInPage
 
 fun between(time: LocalTime, from: LocalTime, to: LocalTime) =
     if (from <= to) time >= from && time < to else time >= from || time < to

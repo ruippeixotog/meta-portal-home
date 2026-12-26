@@ -1,10 +1,11 @@
-package net.ruippeixotog.metaportalhome.ui
+package net.ruippeixotog.metaportalhome.ui.settings
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.*
 import net.ruippeixotog.metaportalhome.core.Presence
 import net.ruippeixotog.metaportalhome.core.sources.Entity
 import net.ruippeixotog.metaportalhome.core.sources.Status
+import net.ruippeixotog.metaportalhome.ui.*
 
 private val delays = listOf(1, 5, 10, 30).map { "$it min" to it }
 
@@ -76,22 +77,22 @@ private fun People(chosen: Set<String>) {
     val people = people()
     val status = LocalEngine.current.houseSource?.status?.collectAsState()?.value
     val listed = people.orEmpty().keys + chosen
-    Column {
+    val problem =
         when {
-            people == null ->
-                Words("This needs a Home Assistant in the layout", Type.body, p.bad, lines = 2)
-            status == Status.SIGN_IN ->
-                Words("Sign in to Home Assistant under Accounts first", Type.body, p.bad, lines = 2)
-            status != Status.ONLINE ->
-                Words("Home Assistant can’t be reached right now", Type.body, p.bad, lines = 2)
-            listed.isEmpty() ->
-                Words(
-                    "Home Assistant has no people yet. Add them there under Settings → People",
-                    Type.body,
-                    soft,
-                    lines = 2,
-                )
+            people == null -> "This needs a Home Assistant in the layout"
+            status == Status.SIGN_IN -> "Sign in to Home Assistant under Accounts first"
+            status != Status.ONLINE -> "Home Assistant can’t be reached right now"
+            else -> null
         }
+    Column {
+        if (problem != null) Words(problem, Type.body, p.bad, lines = 2)
+        else if (listed.isEmpty())
+            Words(
+                "Home Assistant has no people yet. Add them there under Settings → People",
+                Type.body,
+                soft,
+                lines = 2,
+            )
         listed.sorted().forEach { id ->
             val person = people?.get(id)
             val presence = Presence.of(person)

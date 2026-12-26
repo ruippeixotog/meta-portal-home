@@ -47,6 +47,7 @@ import net.ruippeixotog.metaportalhome.core.sources.WeatherSource
 import net.ruippeixotog.metaportalhome.core.str
 import net.ruippeixotog.metaportalhome.core.strings
 import net.ruippeixotog.metaportalhome.core.text
+import net.ruippeixotog.metaportalhome.ui.settings.SettingsSection
 
 /** What is open over the dashboard. */
 sealed interface Detail {
@@ -70,28 +71,22 @@ sealed interface Detail {
 
     data class Stock(val source: String, val ref: StockRef) : Detail
 
-    data class SignInCode(val code: DeviceCode) : Detail
-
-    data class SignInScan(val scan: LoginScan) : Detail
-
     data class Calendars(val key: String, val widget: WidgetConfig.Calendar) : Detail
 
-    data class SignInForm(val name: String) : Detail
+    /** A sign-in under way, which stops when this is closed. */
+    sealed interface SignIn : Detail
 
-    data class SignInPage(val page: LoginPage) : Detail
+    data class SignInCode(val code: DeviceCode) : SignIn
+
+    data class SignInScan(val scan: LoginScan) : SignIn
+
+    data class SignInForm(val name: String) : SignIn
+
+    data class SignInPage(val page: LoginPage) : SignIn
 
     data object GeminiKey : Detail
 
     data class Settings(val section: SettingsSection = SettingsSection.APPEARANCE) : Detail
-}
-
-/** The sections of the settings, in the order they are listed. */
-enum class SettingsSection(val title: String, val icon: ImageVector) {
-    APPEARANCE("Appearance", Icons.Rounded.Palette),
-    ACCOUNTS("Accounts", Icons.Rounded.AccountCircle),
-    ASSISTANT("Voice assistant", Icons.Rounded.Mic),
-    PROTECTION("Protected mode", Icons.Rounded.Lock),
-    DASHBOARD("Dashboard", Icons.Rounded.Dashboard),
 }
 
 val LocalEngine = staticCompositionLocalOf<Engine> { error("No engine") }

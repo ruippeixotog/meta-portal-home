@@ -1,4 +1,4 @@
-package net.ruippeixotog.metaportalhome.ui
+package net.ruippeixotog.metaportalhome.ui.signin
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
@@ -30,6 +30,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import net.ruippeixotog.metaportalhome.LoginForm
+import net.ruippeixotog.metaportalhome.ui.*
 
 /** Asks for a username and password, then for a two-factor code if the account has one. */
 @Composable

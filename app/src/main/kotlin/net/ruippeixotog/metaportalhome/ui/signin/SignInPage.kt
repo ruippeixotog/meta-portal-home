@@ -1,4 +1,4 @@
-package net.ruippeixotog.metaportalhome.ui
+package net.ruippeixotog.metaportalhome.ui.signin
 
 import android.annotation.SuppressLint
 import android.graphics.Bitmap
@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import net.ruippeixotog.metaportalhome.LoginPage
 import net.ruippeixotog.metaportalhome.R
+import net.ruippeixotog.metaportalhome.ui.*
 
 private const val FONT = "/dashboard-figtree.ttf"
 

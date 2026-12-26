@@ -1,0 +1,101 @@
+package net.ruippeixotog.metaportalhome.ui.settings
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import net.ruippeixotog.metaportalhome.ui.*
+
+/** What is set in a section, in a few words. [wrong] when it needs attention. */
+internal class Summary(val text: String, val wrong: Boolean = false)
+
+/** A setting too large for a row, under its [title]. */
+@Composable
+internal fun Group(title: String, note: String? = null, content: @Composable () -> Unit) =
+    Column(Modifier.fillMaxWidth().padding(bottom = 26.dp)) {
+        Words(title, Type.title)
+        if (note != null) Words(note, Type.label, soft, lines = 2)
+        Box(Modifier.padding(top = 10.dp)) { content() }
+    }
+
+/** One row of the settings, with its [control] at the end and an optional [mark] at the start. */
+@Composable
+internal fun Setting(
+    title: String,
+    note: String,
+    noteColor: Color = soft,
+    mark: @Composable () -> Unit = {},
+    control: @Composable () -> Unit = {},
+) =
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 68.dp).padding(bottom = 14.dp),
+        Arrangement.spacedBy(16.dp),
+        Alignment.CenterVertically,
+    ) {
+        mark()
+        Column(Modifier.weight(1f)) {
+            Words(title, Type.title, lines = 2)
+            Words(note, Type.label, noteColor, lines = 3)
+        }
+        control()
+    }
+
+/** One choice out of several. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun <T> Choice(
+    options: List<Pair<String, T>>,
+    chosen: (T) -> Boolean,
+    onChoose: (T) -> Unit,
+) =
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        options.forEach { (name, value) -> Pill(name, chosen(value)) { onChoose(value) } }
+    }
+
+/** A line of text to type, finished with the keyboard's Done. [hint] shows while it is empty. */
+@Composable
+internal fun Field(
+    text: String,
+    onChange: (String) -> Unit,
+    type: KeyboardType,
+    modifier: Modifier = Modifier,
+    hint: String = "",
+    onDone: () -> Unit,
+) {
+    val p = LocalPalette.current
+    BasicTextField(
+        text,
+        onChange,
+        modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(p.raised),
+        textStyle = Type.body.copy(color = p.ink),
+        singleLine = true,
+        cursorBrush = SolidColor(p.amber),
+        keyboardOptions =
+            KeyboardOptions(
+                autoCorrectEnabled = false,
+                keyboardType = type,
+                imeAction = ImeAction.Done,
+            ),
+        keyboardActions = KeyboardActions(onDone = { onDone() }),
+    ) { inner ->
+        // Inside the field, so that a press on the padding also starts typing.
+        Box(Modifier.fillMaxWidth().padding(20.dp)) {
+            if (text.isEmpty()) Words(hint, Type.body, p.soft)
+            inner()
+        }
+    }
+}
