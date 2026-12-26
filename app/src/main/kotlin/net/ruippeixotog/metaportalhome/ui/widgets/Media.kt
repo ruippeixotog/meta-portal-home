@@ -59,7 +59,7 @@ internal fun MediaWidget(w: WidgetConfig.Media, modifier: Modifier) {
                 val size = minOf(it, 56.dp)
                 if (active)
                     Badge(
-                        if (e?.state == "playing") Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                        if (e.state == "playing") Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                         "Play or pause",
                         false,
                         p.blue,

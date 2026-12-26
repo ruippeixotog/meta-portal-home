@@ -6,6 +6,7 @@ import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Shader
+import androidx.core.graphics.withClip
 import kotlin.math.abs
 import kotlin.math.pow
 import kotlin.math.sin
@@ -343,10 +344,9 @@ private class Miramar(canvas: Canvas, s: Shades, sun: Sun) : Sketch(canvas, s, s
                     close()
                 }
             fill(part(left, right, top), rock[0].toInt())
-            canvas.save()
-            canvas.clipPath(part(left, right, top))
-            fill(part(left - w * 0.10f, right - w * 0.30f, top + 0.1f), rock[1].toInt())
-            canvas.restore()
+            canvas.withClip(part(left, right, top)) {
+                fill(part(left - w * 0.10f, right - w * 0.30f, top + 0.1f), rock[1].toInt())
+            }
         }
         boulder(-13.8f, -2f, 0.6f, 0.12f)
         boulder(-16.6f, -11.4f, -2.4f)

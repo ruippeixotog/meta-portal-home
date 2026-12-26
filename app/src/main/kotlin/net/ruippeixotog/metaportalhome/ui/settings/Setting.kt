@@ -63,7 +63,7 @@ internal fun <T> Choice(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        options.forEach { (name, value) -> Pill(name, chosen(value)) { onChoose(value) } }
+        options.forEach { (name, value) -> Pill(name, chosen = chosen(value)) { onChoose(value) } }
     }
 
 /** A line of text to type, finished with the keyboard's Done. [hint] shows while it is empty. */

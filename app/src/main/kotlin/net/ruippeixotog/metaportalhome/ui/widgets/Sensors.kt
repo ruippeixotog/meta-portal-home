@@ -226,5 +226,7 @@ internal fun BigReading(value: String, unit: String) = Row {
 @Composable
 private fun RangePills(options: List<Pair<String, Long>>, chosen: Long, onChoose: (Long) -> Unit) =
     Row(Modifier.padding(top = 18.dp), Arrangement.spacedBy(10.dp)) {
-        options.forEach { (label, value) -> Pill(label, value == chosen) { onChoose(value) } }
+        options.forEach { (label, value) ->
+            Pill(label, chosen = value == chosen) { onChoose(value) }
+        }
     }

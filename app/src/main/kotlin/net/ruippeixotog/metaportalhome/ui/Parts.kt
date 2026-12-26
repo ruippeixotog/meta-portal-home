@@ -1,6 +1,6 @@
 package net.ruippeixotog.metaportalhome.ui
 
-import android.graphics.Bitmap
+import android.annotation.SuppressLint
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -32,6 +32,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -60,10 +61,12 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.unit.sp
+import androidx.core.graphics.scale
 import java.time.ZonedDateTime
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -85,6 +88,7 @@ fun rememberNow(): State<ZonedDateTime> =
     }
 
 /** Text that ends in an ellipsis when it is too long, after shrinking to [least] if it is given. */
+@SuppressLint("ModifierParameter") // Most callers give a style and a colour, and few a modifier.
 @Composable
 fun Words(
     text: String,
@@ -251,7 +255,7 @@ fun Toggle(on: Boolean, label: String, onChange: (Boolean) -> Unit) {
             .background(back),
     ) {
         Box(
-            Modifier.offset(x = 4.dp + 28.dp * at, y = 4.dp)
+            Modifier.offset { IntOffset((4.dp + 28.dp * at).roundToPx(), 4.dp.roundToPx()) }
                 .size(32.dp)
                 .clip(CircleShape)
                 .background(if (p.dark && !on) p.soft else Color(0xFFFFFEFB)),
@@ -262,8 +266,8 @@ fun Toggle(on: Boolean, label: String, onChange: (Boolean) -> Unit) {
 @Composable
 fun Pill(
     text: String,
-    chosen: Boolean = false,
     modifier: Modifier = Modifier,
+    chosen: Boolean = false,
     onClick: () -> Unit,
 ) {
     val p = LocalPalette.current
@@ -290,7 +294,7 @@ class Held {
     var dragging by mutableStateOf(false)
         private set
 
-    var releases by mutableStateOf(0)
+    var releases by mutableIntStateOf(0)
         private set
 
     fun drag(to: Float) {
@@ -410,6 +414,6 @@ fun Picture(
 private fun ImageBitmap.resized(width: Int, height: Int): ImageBitmap {
     var bitmap = asAndroidBitmap()
     while (bitmap.width >= width * 2 && bitmap.height >= height * 2) bitmap =
-        Bitmap.createScaledBitmap(bitmap, bitmap.width / 2, bitmap.height / 2, true)
-    return Bitmap.createScaledBitmap(bitmap, width, height, true).asImageBitmap()
+        bitmap.scale(bitmap.width / 2, bitmap.height / 2)
+    return bitmap.scale(width, height).asImageBitmap()
 }

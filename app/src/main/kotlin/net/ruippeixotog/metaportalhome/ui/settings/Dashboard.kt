@@ -51,7 +51,7 @@ internal fun DashboardSettings(settings: Settings, layout: Layout) {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Field(text, { text = it }, KeyboardType.Uri, Modifier.weight(1f), "https://", save)
-                if (text.trim() != url) Pill("Save", true, onClick = save)
+                if (text.trim() != url) Pill("Save", chosen = true, onClick = save)
             }
             error?.let {
                 Words(

@@ -65,7 +65,7 @@ internal fun AccountSettings() {
             mark = { Box(Modifier.size(12.dp).clip(CircleShape).background(colour)) },
         ) {
             if (!engine.config.demo)
-                Pill(if (signedOut) "Sign in" else "Sign out", signedOut) {
+                Pill(if (signedOut) "Sign in" else "Sign out", chosen = signedOut) {
                     if (signedOut) signIn(source.key) else engine.login.signOut(source.key)
                 }
         }

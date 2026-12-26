@@ -2,7 +2,6 @@ package net.ruippeixotog.metaportalhome
 
 import android.Manifest
 import android.content.Intent
-import android.net.Uri
 import android.os.Bundle
 import android.view.View
 import android.view.WindowManager
@@ -15,6 +14,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.core.net.toUri
 import java.util.concurrent.TimeUnit
 import net.ruippeixotog.metaportalhome.ui.App
 import okhttp3.OkHttpClient
@@ -101,7 +101,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun browse(url: String) = runOnUiThread {
-        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        startActivity(Intent(Intent.ACTION_VIEW, url.toUri()))
     }
 
     /** Sets the screen's brightness from 0 to 1, or back to the device's own when null. */

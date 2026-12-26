@@ -232,7 +232,7 @@ private fun Shelves(source: String, onPlay: () -> Unit = {}) {
     val (name, choices) = shelves.find { it.first == chosen } ?: shelves.firstOrNull() ?: return
     if (shelves.size > 1)
         Row(Modifier.padding(bottom = 16.dp), Arrangement.spacedBy(8.dp)) {
-            shelves.forEach { (label, _) -> Pill(label, label == name) { chosen = label } }
+            shelves.forEach { (label, _) -> Pill(label, chosen = label == name) { chosen = label } }
         }
     key(name) {
         LazyRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {

@@ -7,6 +7,9 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RadialGradient
 import android.graphics.Shader
+import androidx.core.graphics.createBitmap
+import androidx.core.graphics.withClip
+import androidx.core.graphics.withScale
 import kotlin.random.Random
 import net.ruippeixotog.metaportalhome.core.Sun
 
@@ -95,7 +98,7 @@ fun Long.fade(alpha: Float) =
 
 /** Draws a scene of [W] by [H] into a picture [width] pixels wide. */
 fun draw(width: Int, scene: (Canvas) -> Unit): Bitmap {
-    val bitmap = Bitmap.createBitmap(width, width * 5 / 8, Bitmap.Config.ARGB_8888)
+    val bitmap = createBitmap(width, width * 5 / 8)
     val canvas = Canvas(bitmap)
     canvas.scale(width / W, width / W)
     scene(canvas)
@@ -202,85 +205,83 @@ abstract class Sketch(val canvas: Canvas, val s: Shades, val sun: Sun) {
             )
         canvas.drawRect(0f, 0f, W, horizon, paint)
         paint.shader = null
-        canvas.save()
-        canvas.clipRect(0f, 0f, W, horizon)
-        if (s.stars > 0)
-            repeat(130) {
-                val y = random.nextFloat() * horizon
-                paint.color =
-                    0xFFDDE8F5.fade(
-                        s.stars * (0.15f + 0.6f * random.nextFloat()) * (1 - y / horizon),
+        canvas.withClip(0f, 0f, W, horizon) {
+            if (s.stars > 0)
+                repeat(130) {
+                    val y = random.nextFloat() * horizon
+                    paint.color =
+                        0xFFDDE8F5.fade(
+                            s.stars * (0.15f + 0.6f * random.nextFloat()) * (1 - y / horizon),
+                        )
+                    canvas.drawCircle(
+                        random.nextFloat() * W,
+                        y,
+                        0.6f + random.nextFloat() * 0.8f,
+                        paint,
                     )
-                canvas.drawCircle(
-                    random.nextFloat() * W,
-                    y,
-                    0.6f + random.nextFloat() * 0.8f,
-                    paint,
+                }
+            glow(horizon, 1f)
+            // Long, thin clouds.
+            for ((x, y, half) in
+                listOf(
+                    Triple(250f, 0.62f, 300f),
+                    Triple(840f, 0.42f, 420f),
+                    Triple(1130f, 0.74f, 260f),
+                    Triple(90f, 0.22f, 240f),
+                    Triple(610f, 0.83f, 200f),
+                )) {
+                val at = y * horizon
+                val thick = 5f + 5 * (1 - y)
+                fill(
+                    Path().apply {
+                        moveTo(x - half, at)
+                        cubicTo(
+                            x - half * 0.4f,
+                            at - thick,
+                            x + half * 0.3f,
+                            at - thick * 1.3f,
+                            x + half,
+                            at,
+                        )
+                        cubicTo(
+                            x + half * 0.4f,
+                            at + thick * 0.5f,
+                            x - half * 0.3f,
+                            at + thick * 0.6f,
+                            x - half,
+                            at,
+                        )
+                    },
+                    mix(s.sky[2], s.glow or 0xFF000000, 0.35f).fade(0.26f),
                 )
             }
-        glow(horizon, 1f)
-        // Long, thin clouds.
-        for ((x, y, half) in
-            listOf(
-                Triple(250f, 0.62f, 300f),
-                Triple(840f, 0.42f, 420f),
-                Triple(1130f, 0.74f, 260f),
-                Triple(90f, 0.22f, 240f),
-                Triple(610f, 0.83f, 200f),
-            )) {
-            val at = y * horizon
-            val thick = 5f + 5 * (1 - y)
-            fill(
-                Path().apply {
-                    moveTo(x - half, at)
-                    cubicTo(
-                        x - half * 0.4f,
-                        at - thick,
-                        x + half * 0.3f,
-                        at - thick * 1.3f,
-                        x + half,
-                        at,
-                    )
-                    cubicTo(
-                        x + half * 0.4f,
-                        at + thick * 0.5f,
-                        x - half * 0.3f,
-                        at + thick * 0.6f,
-                        x - half,
-                        at,
-                    )
-                },
-                mix(s.sky[2], s.glow or 0xFF000000, 0.35f).fade(0.26f),
-            )
+            // Both scenes look west, so the sun is seen only in the evening.
+            val height = skyline - 9 - (sun.height * 8).toFloat()
+            if (!sun.rising && sun.height < 12 && height < horizon + 16) {
+                val near = ((12 - sun.height) / 6).toFloat().coerceIn(0f, 1f)
+                circle(sunX, height, 25f, 0xFFFFE9C0.fade(0.16f * near))
+                circle(sunX, height, 14f, 0xFFFFE3AE.fade(0.95f * near))
+            }
         }
-        // Both scenes look west, so the sun is seen only in the evening.
-        val height = skyline - 9 - (sun.height * 8).toFloat()
-        if (!sun.rising && sun.height < 12 && height < horizon + 16) {
-            val near = ((12 - sun.height) / 6).toFloat().coerceIn(0f, 1f)
-            circle(sunX, height, 25f, 0xFFFFE9C0.fade(0.16f * near))
-            circle(sunX, height, 14f, 0xFFFFE3AE.fade(0.95f * near))
-        }
-        canvas.restore()
     }
 
     /** Light spreading from the sun along the horizon. */
     fun glow(horizon: Float, strength: Float) {
         val alpha = (s.glow ushr 24) / 255f * strength
-        canvas.save()
-        canvas.scale(1f, 0.42f, sunX, horizon)
-        paint.color = -1
-        paint.shader =
-            RadialGradient(
-                sunX,
-                horizon,
-                520f,
-                intArrayOf(s.glow.fade(alpha), s.glow.fade(alpha * 0.35f), s.glow.fade(0f)),
-                floatArrayOf(0f, 0.45f, 1f),
-                Shader.TileMode.CLAMP,
-            )
-        canvas.drawCircle(sunX, horizon, 520f, paint)
-        paint.shader = null
-        canvas.restore()
+        canvas.withScale(1f, 0.42f, sunX, horizon) {
+            paint.color = -1
+            paint.shader =
+                RadialGradient(
+                    sunX,
+                    horizon,
+                    520f,
+                    intArrayOf(s.glow.fade(alpha), s.glow.fade(alpha * 0.35f), s.glow.fade(0f)),
+                    floatArrayOf(0f, 0.45f, 1f),
+                    Shader.TileMode.CLAMP,
+                )
+            canvas.drawCircle(sunX, horizon, 520f, paint)
+            paint.shader = null
+        }
     }
 }
 

@@ -257,6 +257,6 @@ private fun Choices(
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        options.forEach { Pill(hvacName(it), it == chosen) { onChoose(it) } }
+        options.forEach { Pill(hvacName(it), chosen = it == chosen) { onChoose(it) } }
     }
 }

@@ -1,6 +1,7 @@
 package net.ruippeixotog.metaportalhome.ui
 
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.DirectionsWalk
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -306,6 +307,6 @@ fun icon(name: String?, otherwise: ImageVector): ImageVector =
         "plug" -> Icons.Rounded.Power
         "vacuum" -> Icons.Rounded.CleaningServices
         "home" -> Icons.Rounded.Home
-        "away" -> Icons.Rounded.DirectionsWalk
+        "away" -> Icons.AutoMirrored.Rounded.DirectionsWalk
         else -> otherwise
     }

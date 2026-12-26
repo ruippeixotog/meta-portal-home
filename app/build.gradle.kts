@@ -68,7 +68,8 @@ android {
     buildFeatures { compose = true }
     sourceSets["main"].assets.srcDir("../config")
     packaging { resources.excludes += "/META-INF/{AL2.0,LGPL2.1,versions/**}" }
-    lint { disable += "ExpiredTargetSdkVersion" }
+    // The app is only for Portal, which is an ARM device.
+    lint { disable += listOf("ExpiredTargetSdkVersion", "ChromeOsAbiSupport") }
 }
 
 kotlin { compilerOptions { jvmTarget = JvmTarget.JVM_17 } }

@@ -2,7 +2,6 @@ package net.ruippeixotog.metaportalhome.ui.signin
 
 import android.annotation.SuppressLint
 import android.graphics.Bitmap
-import android.net.Uri
 import android.view.ViewGroup.LayoutParams
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.webkit.WebResourceError
@@ -21,10 +20,11 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.net.toUri
 import net.ruippeixotog.metaportalhome.LoginPage
 import net.ruippeixotog.metaportalhome.R
 import net.ruippeixotog.metaportalhome.ui.*
@@ -36,7 +36,7 @@ private const val FONT = "/dashboard-figtree.ttf"
 @Composable
 internal fun SignInPageDetail(page: LoginPage) {
     val p = LocalPalette.current
-    val zoom = LocalDensity.current.density / LocalContext.current.resources.displayMetrics.density
+    val zoom = LocalDensity.current.density / LocalResources.current.displayMetrics.density
     var ready by remember(page) { mutableStateOf(false) }
     var failed by remember(page) { mutableStateOf(false) }
     val shown by animateFloatAsState(if (ready && !failed) 1f else 0f, label = "page")
@@ -86,7 +86,7 @@ private class Client(
     val ready: () -> Unit,
     val failed: () -> Unit,
 ) : WebViewClient() {
-    private val home = Uri.parse(url).authority
+    private val home = url.toUri().authority
 
     /** The service's domain, such as `spotify.com`, for a web sign-in that spans several hosts. */
     private val domain = home?.takeIf { css == null }?.split('.')?.takeLast(2)?.joinToString(".")
@@ -101,6 +101,7 @@ private class Client(
             !(url.scheme == "https" && url.host.orEmpty().endsWith(".$domain"))
     }
 
+    @SuppressLint("ResourceType") // Fonts are files too, so they open like raw resources.
     override fun shouldInterceptRequest(
         view: WebView,
         request: WebResourceRequest,

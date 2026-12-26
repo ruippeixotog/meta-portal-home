@@ -207,7 +207,7 @@ internal fun StockDetail(d: Detail.Stock) {
         }
         Row(Modifier.padding(top = 18.dp, bottom = 14.dp), Arrangement.spacedBy(10.dp)) {
             StockRange.entries.forEach { r ->
-                Pill(r.label, r == range) {
+                Pill(r.label, chosen = r == range) {
                     scrub = null
                     range = r
                 }

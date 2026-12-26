@@ -1,6 +1,7 @@
 package net.ruippeixotog.metaportalhome
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.PackageManager
 import android.media.AudioAttributes
@@ -191,6 +192,7 @@ class Hearing(private val context: Context, private val http: OkHttpClient) {
      * Keeps the microphone open. Without anything to be [listening] for, returns after one
      * conversation.
      */
+    @SuppressLint("MissingPermission") // [run] is called only while [allowed].
     private suspend fun listen(assistant: Assistant, speaker: Speaker, listening: Listening?) =
         coroutineScope {
             val size =

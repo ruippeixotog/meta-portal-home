@@ -98,7 +98,7 @@ internal fun AssistantSettings(settings: Settings) {
                 fromLayout -> "Use another key"
                 else -> "Enter key"
             },
-            !ready,
+            chosen = !ready,
         ) {
             if (entered == null) open(Detail.GeminiKey) else assistant.key.set("")
         }
