@@ -43,6 +43,7 @@ class MainActivity : ComponentActivity() {
         val layout = Layout(this, http, settings)
         val tokens = SecureTokens(this)
         val key = GeminiKey(tokens)
+        val guard = guard(tokens)
         setContent {
             LaunchedEffect(Unit) { layout.watch() }
             val config by layout.config.collectAsState()
@@ -50,6 +51,7 @@ class MainActivity : ComponentActivity() {
             if (current != null) {
                 val engine = remember(current) { Engine(current, http, tokens, settings) }
                 DisposableEffect(engine) { onDispose { engine.close() } }
+                LaunchedEffect(engine) { engine.houseSource?.let { guard.watch(it.people) } }
                 BackHandler {}
                 App(
                     engine,
@@ -58,6 +60,7 @@ class MainActivity : ComponentActivity() {
                     home,
                     hearing,
                     key,
+                    guard,
                     { permission.launch(Manifest.permission.RECORD_AUDIO) },
                     ::browse,
                     ::dim,

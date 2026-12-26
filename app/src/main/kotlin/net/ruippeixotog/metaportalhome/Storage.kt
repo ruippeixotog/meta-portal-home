@@ -24,7 +24,9 @@ import net.ruippeixotog.metaportalhome.core.Background
 import net.ruippeixotog.metaportalhome.core.ConfigException
 import net.ruippeixotog.metaportalhome.core.ConfigParser
 import net.ruippeixotog.metaportalhome.core.DashboardConfig
+import net.ruippeixotog.metaportalhome.core.Guard
 import net.ruippeixotog.metaportalhome.core.Place
+import net.ruippeixotog.metaportalhome.core.Protection
 import net.ruippeixotog.metaportalhome.core.Sun
 import net.ruippeixotog.metaportalhome.core.Token
 import net.ruippeixotog.metaportalhome.core.TokenStore
@@ -96,18 +98,33 @@ class SecureTokens(context: Context) : TokenStore {
     }
 }
 
+/** Text kept like a token. */
+private fun TokenStore.secret(name: String): String? = get(name)?.refresh
+
+private fun TokenStore.keepSecret(name: String, text: String?) =
+    put(name, text?.let { Token(it, "", 0) })
+
 /** The Gemini key entered on this device, or null. It is encrypted like the tokens. */
 class GeminiKey(private val tokens: TokenStore) {
-    val value = MutableStateFlow(tokens.get(NAME)?.refresh)
+    val value = MutableStateFlow(tokens.secret(NAME))
 
     fun set(key: String) {
         value.value = key.trim().ifEmpty { null }
-        tokens.put(NAME, value.value?.let { Token(it, "", 0) })
+        tokens.keepSecret(NAME, value.value)
     }
 
     private companion object {
         const val NAME = "gemini"
     }
+}
+
+/** Protected mode, as last set on this device. It is encrypted like the tokens. */
+fun guard(tokens: TokenStore): Guard {
+    val name = "protection"
+    val format = Protection.serializer()
+    val saved =
+        tokens.secret(name)?.let { runCatching { json.decodeFromString(format, it) }.getOrNull() }
+    return Guard(saved ?: Protection()) { tokens.keepSecret(name, json.encodeToString(format, it)) }
 }
 
 class Settings(context: Context) {

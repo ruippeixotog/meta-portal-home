@@ -53,7 +53,7 @@ private val daylight =
     )
 
 /** What is set in a section, in a few words. [wrong] when it needs attention. */
-private class Summary(val text: String, val wrong: Boolean = false)
+internal class Summary(val text: String, val wrong: Boolean = false)
 
 /**
  * The sections on the left, each with its [Summary], and the chosen one on the right. The size is
@@ -81,6 +81,7 @@ internal fun SettingsDetail(
                         SettingsSection.APPEARANCE -> appearanceSummary(settings, background)
                         SettingsSection.ACCOUNTS -> accountsSummary()
                         SettingsSection.ASSISTANT -> assistantSummary(settings)
+                        SettingsSection.PROTECTION -> protectionSummary()
                         SettingsSection.DASHBOARD -> dashboardSummary(layout)
                     }
                 SectionTab(it, summary, it == section) { section = it }
@@ -94,6 +95,7 @@ internal fun SettingsDetail(
                         SettingsSection.APPEARANCE -> AppearanceSettings(settings, background, sun)
                         SettingsSection.ACCOUNTS -> AccountSettings()
                         SettingsSection.ASSISTANT -> AssistantSettings(settings)
+                        SettingsSection.PROTECTION -> ProtectionSettings()
                         SettingsSection.DASHBOARD -> DashboardSettings(settings, layout)
                     }
                 }
@@ -135,7 +137,7 @@ private fun SectionTab(
 
 /** A setting too large for a row, under its [title]. */
 @Composable
-private fun Group(title: String, note: String? = null, content: @Composable () -> Unit) =
+internal fun Group(title: String, note: String? = null, content: @Composable () -> Unit) =
     Column(Modifier.fillMaxWidth().padding(bottom = 26.dp)) {
         Words(title, Type.title)
         if (note != null) Words(note, Type.label, soft, lines = 2)
@@ -144,7 +146,7 @@ private fun Group(title: String, note: String? = null, content: @Composable () -
 
 /** One row of the settings, with its [control] at the end and an optional [mark] at the start. */
 @Composable
-private fun Setting(
+internal fun Setting(
     title: String,
     note: String,
     noteColor: Color = soft,
@@ -167,7 +169,7 @@ private fun Setting(
 /** One choice out of several. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun <T> Choice(
+internal fun <T> Choice(
     options: List<Pair<String, T>>,
     chosen: (T) -> Boolean,
     onChoose: (T) -> Unit,

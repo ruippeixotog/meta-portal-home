@@ -60,6 +60,9 @@ val Light =
         Color(0xFF6A45D1),
     )
 
+/** Ink on bright colours, which are alike in both palettes. */
+val DarkInk = Color(0xFF15191B)
+
 val LocalPalette = staticCompositionLocalOf { Dark }
 
 val Figtree =

@@ -16,6 +16,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.JsonArray
@@ -74,6 +76,11 @@ data class Entity(
 interface HomeSource : Source {
     override val status: StateFlow<Status>
     val states: StateFlow<Map<String, Entity>>
+    /** The people who can be home or away. They are not in [states]. */
+    val people: StateFlow<Map<String, Entity>>
+
+    /** Looks for people added since the connection was made. */
+    suspend fun findPeople()
 
     suspend fun call(
         domain: String,
@@ -104,8 +111,8 @@ fun Entity.rates(): List<Rate> =
     }
 
 /**
- * A Home Assistant server over its WebSocket API, following only [entities]. Reconnects for as long
- * as [run] runs.
+ * A Home Assistant server over its WebSocket API, following only [entities] and the people.
+ * Reconnects for as long as [run] runs.
  */
 class HomeAssistant(
     private val http: OkHttpClient,
@@ -117,6 +124,10 @@ class HomeAssistant(
     override val status =
         MutableStateFlow(if (session.signedIn) Status.CONNECTING else Status.SIGN_IN)
     override val states = MutableStateFlow<Map<String, Entity>>(emptyMap())
+    override val people = MutableStateFlow<Map<String, Entity>>(emptyMap())
+    private val finding = Mutex()
+    /** The people followed over one connection. */
+    private var followed: Pair<WebSocket, Set<String>>? = null
     private val ids = AtomicInteger(1)
     private val pending = ConcurrentHashMap<Int, CompletableDeferred<JsonElement>>()
     private val events = ConcurrentHashMap<Int, (JsonObject) -> Unit>()
@@ -187,15 +198,10 @@ class HomeAssistant(
             }
             socket = ws
             setup = launch {
-                subscribe(
-                    buildJsonObject {
-                        put("type", "subscribe_entities")
-                        putJsonArray("entity_ids") { entities.forEach { add(it) } }
-                    },
-                    ::onStates,
-                )
+                follow(entities, states)
                 status.value = Status.ONLINE
                 ready()
+                findPeople()
             }
             for (message in inbox) {
                 val id = message.num("id")?.toInt() ?: continue
@@ -224,8 +230,37 @@ class HomeAssistant(
         }
     }
 
-    private fun onStates(event: JsonObject) = states.update { old ->
-        val next = HashMap(old)
+    override suspend fun findPeople() = finding.withLock {
+        try {
+            val ws = socket ?: return@withLock
+            val all = request(buildJsonObject { put("type", "get_states") }) as? JsonArray
+            val found =
+                all.orEmpty()
+                    .mapNotNull { (it as? JsonObject)?.str("entity_id") }
+                    .filterTo(HashSet()) { it.startsWith("person.") }
+            people.update { old -> old.filterKeys { it in found } }
+            val known = followed?.takeIf { it.first === ws }?.second.orEmpty()
+            val new = found - known
+            if (new.isEmpty()) return@withLock
+            follow(new, people)
+            followed = ws to known + new
+        } catch (_: IOException) {} catch (_: TimeoutCancellationException) {}
+    }
+
+    /** Keeps [into] up to date with the entities called [ids]. */
+    private suspend fun follow(ids: Set<String>, into: MutableStateFlow<Map<String, Entity>>) {
+        subscribe(
+            buildJsonObject {
+                put("type", "subscribe_entities")
+                putJsonArray("entity_ids") { ids.forEach { add(it) } }
+            },
+        ) { event ->
+            into.update { it.after(event) }
+        }
+    }
+
+    private fun Map<String, Entity>.after(event: JsonObject): Map<String, Entity> {
+        val next = HashMap(this)
         event.obj("a")?.forEach { (id, v) ->
             val o = v.jsonObject
             next[id] =
@@ -252,7 +287,7 @@ class HomeAssistant(
                 )
         }
         event.strings("r").forEach { next.remove(it) }
-        next
+        return next
     }
 
     private fun instant(seconds: Double?) =

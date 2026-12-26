@@ -34,6 +34,15 @@ class DemoHome(config: DashboardConfig, private val zone: ZoneId = ZoneId.system
                 .flatMap { w -> w.entities.mapIndexed { i, id -> sample(w, id, i) } }
                 .associateBy { it.id },
         )
+    override val people =
+        MutableStateFlow(
+            listOf("Alex", "Sam").associate { name ->
+                val id = "person.${name.lowercase()}"
+                id to Entity(id, "home", buildJsonObject { put("friendly_name", name) })
+            },
+        )
+
+    override suspend fun findPeople() {}
 
     private fun sample(widget: WidgetConfig, id: String, index: Int): Entity =
         when (widget) {

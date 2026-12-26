@@ -71,7 +71,7 @@ class AssistantTools(
     }
 
     private fun house(): List<Tool> =
-        engine.house?.let { known ?: dashboardTools(engine.source(it)) }.orEmpty()
+        engine.houseSource?.let { known ?: dashboardTools(it) }.orEmpty()
 
     private fun location(): Tool? =
         if (engine.config.demo) null else locationTool { settings.place.value }

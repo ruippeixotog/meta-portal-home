@@ -31,7 +31,6 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.time.LocalTime
-import java.time.ZoneId
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import net.ruippeixotog.metaportalhome.Ears
@@ -41,13 +40,17 @@ import net.ruippeixotog.metaportalhome.Hearing
 import net.ruippeixotog.metaportalhome.HomeApp
 import net.ruippeixotog.metaportalhome.Layout
 import net.ruippeixotog.metaportalhome.Settings
+import net.ruippeixotog.metaportalhome.core.Guard
 import net.ruippeixotog.metaportalhome.core.PageConfig
 import net.ruippeixotog.metaportalhome.core.Sun
 import net.ruippeixotog.metaportalhome.core.ThemeMode
-import net.ruippeixotog.metaportalhome.core.WidgetConfig
-import net.ruippeixotog.metaportalhome.core.sources.CalendarSource
 
 private val gap = 14.dp
+
+/** How long the PIN pad waits for a touch before the clock returns. */
+private const val PIN_PAD_WAIT = 30_000L
+/** Minutes without a touch until the PIN is needed again, when the idle clock is off. */
+private const val OPEN_FOR = 5
 
 private val NOON = Sun(40.0, false)
 private val MIDNIGHT = Sun(-30.0, false)
@@ -68,6 +71,7 @@ fun App(
     home: HomeApp,
     hearing: Hearing,
     geminiKey: GeminiKey,
+    guard: Guard,
     askPermission: () -> Unit,
     browse: (String) -> Unit,
     dim: (Float?) -> Unit,
@@ -115,9 +119,22 @@ fun App(
         }
     }
     var touched by remember { mutableIntStateOf(0) }
-    var idle by remember { mutableStateOf(false) }
-    LaunchedEffect(touched, login, config.idle.after) {
-        if (config.idle.after > 0 && login == null) {
+    val protection by guard.protection.collectAsState()
+    val opened by guard.opened.collectAsState()
+    val locked = protection.locks && !opened
+    var idle by remember { mutableStateOf(locked) }
+    LaunchedEffect(locked) {
+        if (locked) {
+            detail = null
+            engine.login.cancel()
+            idle = true
+        } else if (config.idle.after == 0) idle = false
+    }
+    LaunchedEffect(touched, login, config.idle.after, locked) {
+        if (locked) {
+            delay(PIN_PAD_WAIT)
+            idle = true
+        } else if (config.idle.after > 0 && login == null) {
             delay(config.idle.after * 60_000L)
             detail = null
             idle = true
@@ -125,6 +142,12 @@ fun App(
     }
     val talk by hearing.talk.collectAsState(null)
     val talking = talk != null
+    LaunchedEffect(opened, touched, talking, config.idle.after) {
+        if (opened && !talking) {
+            delay((config.idle.after.takeIf { it > 0 } ?: OPEN_FOR) * 60_000L)
+            guard.close()
+        }
+    }
     LaunchedEffect(idle, night, talking) {
         dim(if (!idle || !night) null else if (talking) 0.15f else 0.01f)
     }
@@ -135,8 +158,8 @@ fun App(
     val allowed by hearing.allowed.collectAsState()
     val inFront by hearing.inFront.collectAsState()
     val ears by hearing.ears.collectAsState()
-    LaunchedEffect(engine, key, wake, allowed, inFront) {
-        if (key != null && allowed && inFront)
+    LaunchedEffect(engine, key, wake, allowed, inFront, locked) {
+        if (key != null && allowed && inFront && !locked)
             hearing.run(key, config.assistant, wake, engine.assistantTools::all)
     }
     // Devices exposed or renamed in Home Assistant are picked up without a restart.
@@ -155,6 +178,7 @@ fun App(
         LocalSettings provides settings,
         LocalPlace provides place,
         LocalHome provides home,
+        LocalGuard provides guard,
         LocalAssistant provides
             remember(hearing, geminiKey) { AssistantControls(hearing, geminiKey, askPermission) },
         LocalOpen provides { detail = it },
@@ -173,6 +197,10 @@ fun App(
                 }
             },
         ) {
+            if (locked) {
+                LockScreen(engine, night, idle) { idle = false }
+                return@Box
+            }
             Backdrop(background, sun)
             val pager = rememberPagerState { config.pages.size }
             val scope = rememberCoroutineScope()
@@ -332,82 +360,6 @@ private fun Sheet(detail: Detail?, close: () -> Unit, content: @Composable (Deta
                     p.raised,
                     close,
                 )
-            }
-        }
-    }
-}
-
-/**
- * The clock shown when nobody is using the dashboard. It moves a little each minute to spare the
- * screen.
- */
-@Composable
-private fun Idle(engine: Engine, night: Boolean, wake: () -> Unit) {
-    val now by rememberNow()
-    val weather =
-        remember(engine) {
-            engine.config.widgets.filterIsInstance<WidgetConfig.Weather>().firstOrNull()
-        }
-    val calendar =
-        remember(engine) {
-            engine.config.widgets.filterIsInstance<WidgetConfig.Calendar>().firstOrNull()
-                ?: engine.sourcesOf<CalendarSource>().keys.firstOrNull()?.let {
-                    WidgetConfig.Calendar(listOf(0, 0), listOf(1, 1), it)
-                }
-        }
-    val step = now.minute % 8
-    val ink = if (night) Color(0xFF8C6A45) else Color(0xFFF2F0EA)
-    val soft = if (night) Color(0xFF5F4A33) else Color(0xFF9DA7A8)
-    CompositionLocalProvider(LocalPalette provides Dark) {
-        Box(
-            Modifier.fillMaxSize().background(Color.Black).quietPress(wake),
-            Alignment.Center,
-        ) {
-            Column(
-                Modifier.offset(((step % 4) * 14 - 21).dp, ((step / 2) * 12 - 18).dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Words(
-                    now.toInstant().clock(),
-                    type(250.sp, 400, 1f).copy(letterSpacing = (-8).sp),
-                    ink,
-                )
-                Words(now.toInstant().show("EEEE, d MMMM"), type(34.sp), soft)
-                if (!night)
-                    Row(
-                        Modifier.padding(top = 44.dp).heightIn(min = 64.dp),
-                        Arrangement.spacedBy(44.dp),
-                        Alignment.CenterVertically,
-                    ) {
-                        weather?.let { w ->
-                            weather(w.source)?.now?.let { weather ->
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    WeatherArt(weather.sky, 60.dp, night = weather.night)
-                                    Words(
-                                        degrees(weather.temperature),
-                                        type(34.sp),
-                                        ink,
-                                        Modifier.padding(start = 14.dp),
-                                    )
-                                }
-                            }
-                        }
-                        val events = calendar?.let { calendarEvents(it) }
-                        events
-                            ?.firstOrNull {
-                                !it.allDay &&
-                                    it.start > now.toInstant() &&
-                                    it.on(now.toLocalDate(), ZoneId.systemDefault())
-                            }
-                            ?.let {
-                                Words(
-                                    "${it.start.clock()}  ${it.title}",
-                                    type(26.sp),
-                                    ink,
-                                    Modifier.widthIn(max = 560.dp),
-                                )
-                            }
-                    }
             }
         }
     }

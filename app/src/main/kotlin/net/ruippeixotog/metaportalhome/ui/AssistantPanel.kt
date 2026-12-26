@@ -28,7 +28,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -185,7 +184,7 @@ private fun PanelButton(
             .padding(horizontal = 28.dp),
         Alignment.Center,
     ) {
-        Words(text, Type.title, if (main) Color(0xFF15191B) else p.ink)
+        Words(text, Type.title, if (main) DarkInk else p.ink)
     }
 }
 

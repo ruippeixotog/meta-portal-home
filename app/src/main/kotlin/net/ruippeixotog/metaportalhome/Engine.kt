@@ -63,13 +63,15 @@ class Engine(
     val house: String? =
         config.sources.entries.firstOrNull { it.value is SourceConfig.HomeAssistant }?.key
 
+    val houseSource: HomeSource? = house?.let { source(it) }
+
     val assistantTools = AssistantTools(this, settings, houseTools(), scope)
 
     private val live = HashMap<String, Channel<suspend () -> Unit>>()
 
     init {
         for (source in sources.values) scope.launch { source.run() }
-        if (house != null && !config.demo) scope.launch { followPlace(source<HomeSource>(house)) }
+        if (houseSource != null && !config.demo) scope.launch { followPlace(houseSource) }
     }
 
     private fun create(key: String, source: SourceConfig): Source =

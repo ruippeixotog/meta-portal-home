@@ -427,10 +427,39 @@ The sections are on the left. Under each name is its current state, in red when 
 | Accounts | Each source that needs a sign-in | Shows its state, with **Sign in** and **Sign out** |
 | Voice assistant | "Hey Portal" | Turns listening for the wake phrase on and off. It appears once there is a key |
 | | Gemini key | Takes the key, or removes it. See [Set up the voice assistant](#set-up-the-voice-assistant) |
+| Protected mode | Lock while everybody is out | Locks the dashboard while nobody is home. See [Lock it while everybody is out](#lock-it-while-everybody-is-out) |
+| | PIN, Lock after, People | What opens it, how soon it locks, and who lives in the house |
 | Dashboard | Home app | Makes the dashboard the Portal's home screen. See [Make it the home screen](#make-it-the-home-screen) |
 | | Layout address | Where to read the layout from. Leave it empty to use the file sent over USB |
 
-These choices, the sign-ins and the calendars you picked stay on the device and are not written to the YAML file.
+These choices, the sign-ins, the PIN and the calendars you picked stay on the device and are not written to the YAML file.
+
+## Lock it while everybody is out
+
+Protected mode shows only the clock and the weather while nobody who lives in the house is home. The voice assistant stops too. A PIN opens the dashboard, and it opens by itself when somebody comes home.
+
+It follows the people in the layout's first Home Assistant:
+
+1. In Home Assistant, open **Settings → People** and add each person who lives in the house, with their phone as the device to track. The phone needs the Home Assistant app, with location allowed **Always**.
+2. Check that each phone can reach Home Assistant from outside the house. Otherwise it can't report that it left.
+3. On the Portal, open **Settings → Protected mode** and turn on **Lock while everybody is out**. Choose a PIN of 4 to 8 digits.
+4. Under **People**, turn on everybody who lives in the house. Anybody left out is locked out when they are alone.
+
+| Situation | What happens |
+| --- | --- |
+| Everybody has been away for the time in **Lock after** | The dashboard locks |
+| Somebody comes home | It opens at once. Phones can take a few minutes to report it |
+| The PIN is entered | It opens until nobody touches it for `idle.after` minutes, or 5 when that is `0` |
+| Someone can't be located, or Home Assistant can't be reached | It stays as it was, locked or not |
+| The PIN is wrong 5 times | The keys rest for 30 seconds, then twice as long after each wrong PIN, up to 15 minutes. Coming home ends this |
+
+While protected mode is on, changing its settings needs the PIN. If you forget it, clear the app's data, which also removes the sign-ins and the settings:
+
+```sh
+adb shell pm clear net.ruippeixotog.metaportalhome
+```
+
+This keeps guests out of the dashboard, but does not secure the Portal. People can still leave the dashboard for Meta's own screens, and calls can still appear over it.
 
 ## Make it the home screen
 

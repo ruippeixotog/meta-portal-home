@@ -603,6 +603,7 @@ class HomeAssistantTest {
     fun `follows states, calls services and reconnects`() = runBlocking {
         val received = CopyOnWriteArrayList<String>()
         val sockets = CopyOnWriteArrayList<WebSocket>()
+        val people = CopyOnWriteArrayList(listOf("person.a"))
         val server = MockWebServer()
         server.dispatcher =
             object : Dispatcher() {
@@ -621,6 +622,27 @@ class HomeAssistantTest {
                                     val id = o.num("id")?.toInt()
                                     when (o.str("type")) {
                                         "auth" -> webSocket.send("""{"type":"auth_ok"}""")
+                                        "get_states" -> {
+                                            val all =
+                                                (people + "light.b").joinToString {
+                                                    """{"entity_id":"$it"}"""
+                                                }
+                                            webSocket.send(
+                                                """{"id":$id,"type":"result","success":true,"result":[$all]}""",
+                                            )
+                                        }
+                                        "subscribe_entities" if "person." in text -> {
+                                            val states =
+                                                o.strings("entity_ids").joinToString {
+                                                    """"$it":{"s":"home","a":{},"lc":1.5}"""
+                                                }
+                                            webSocket.send(
+                                                """{"id":$id,"type":"result","success":true,"result":null}""",
+                                            )
+                                            webSocket.send(
+                                                """{"id":$id,"type":"event","event":{"a":{$states}}}""",
+                                            )
+                                        }
                                         "subscribe_entities" -> {
                                             webSocket.send(
                                                 """{"id":$id,"type":"result","success":true,"result":null}""",
@@ -665,6 +687,12 @@ class HomeAssistantTest {
                 assertNull(light.attributes["effect"])
                 assertEquals("on", light.state)
                 home.status.first { it == Status.ONLINE }
+                home.people.first { it.keys == setOf("person.a") }
+                people += "person.b"
+                home.findPeople()
+                home.people.first { it.keys == setOf("person.a", "person.b") }
+                assertEquals(setOf("light.a"), home.states.value.keys)
+                people -= "person.a"
                 home.call(
                     "light",
                     "turn_on",
@@ -681,6 +709,7 @@ class HomeAssistantTest {
                 home.status.first { it != Status.ONLINE }
                 home.status.first { it == Status.ONLINE }
                 assertEquals(2, sockets.size)
+                home.people.first { it.keys == setOf("person.b") }
             }
         }
         job.cancel()

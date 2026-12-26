@@ -85,6 +85,7 @@ enum class SettingsSection(val title: String, val icon: ImageVector) {
     APPEARANCE("Appearance", Icons.Rounded.Palette),
     ACCOUNTS("Accounts", Icons.Rounded.AccountCircle),
     ASSISTANT("Voice assistant", Icons.Rounded.Mic),
+    PROTECTION("Protected mode", Icons.Rounded.Lock),
     DASHBOARD("Dashboard", Icons.Rounded.Dashboard),
 }
 

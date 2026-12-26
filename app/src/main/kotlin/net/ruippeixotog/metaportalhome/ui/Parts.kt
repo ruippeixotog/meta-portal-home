@@ -185,8 +185,7 @@ fun Badge(
             if (lit != null) Color(0xFF1B1A17) else if (on) tint else p.raised,
             label = "badge",
         )
-    val front by
-        animateColorAsState(lit ?: if (on) Color(0xFF15191B) else p.soft, label = "badge icon")
+    val front by animateColorAsState(lit ?: if (on) DarkInk else p.soft, label = "badge icon")
     Box(
         (if (onClick != null) Modifier.press(depth = 0.88f, onClick = onClick) else Modifier)
             .size(size)
@@ -367,7 +366,7 @@ fun Slider(
         val x = 12.dp.toPx() + (size.width - 24.dp.toPx()) * shown
         if (filled) drawRect(brush, size = size.copy(width = x + 12.dp.toPx())) else drawRect(brush)
         drawLine(
-            if (filled) Color(0x99000000) else Color(0xFF15191B),
+            if (filled) Color(0x99000000) else DarkInk,
             Offset(x, size.height * 0.3f),
             Offset(x, size.height * 0.7f),
             5.dp.toPx(),
