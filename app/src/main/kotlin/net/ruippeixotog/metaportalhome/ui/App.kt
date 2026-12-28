@@ -40,6 +40,7 @@ import net.ruippeixotog.metaportalhome.Hearing
 import net.ruippeixotog.metaportalhome.HomeApp
 import net.ruippeixotog.metaportalhome.Layout
 import net.ruippeixotog.metaportalhome.Settings
+import net.ruippeixotog.metaportalhome.Sight
 import net.ruippeixotog.metaportalhome.core.Guard
 import net.ruippeixotog.metaportalhome.core.PageConfig
 import net.ruippeixotog.metaportalhome.core.Sun
@@ -72,6 +73,7 @@ fun App(
     layout: Layout,
     home: HomeApp,
     hearing: Hearing,
+    sight: Sight,
     geminiKey: GeminiKey,
     guard: Guard,
     askPermission: () -> Unit,
@@ -125,28 +127,38 @@ fun App(
     val opened by guard.opened.collectAsState()
     val locked = protection.locks && !opened
     var idle by remember { mutableStateOf(locked) }
+    val chosenAfter by settings.idleAfter.collectAsState()
+    val idleAfter = chosenAfter ?: config.idle.after
     LaunchedEffect(locked) {
         if (locked) {
             detail = null
             engine.login.cancel()
             idle = true
-        } else if (config.idle.after == 0) idle = false
+        } else if (idleAfter == 0) idle = false
     }
-    LaunchedEffect(touched, login, config.idle.after, locked) {
+    val inFront by hearing.inFront.collectAsState()
+    val approach by settings.approach.collectAsState()
+    val watching = approach && idleAfter > 0 && inFront
+    LaunchedEffect(watching) { if (watching) sight.run(settings.reach) }
+    val near by sight.near.collectAsState()
+    // Somebody near keeps the dashboard awake, except at night.
+    val attended = near && !night && !locked
+    LaunchedEffect(attended) { if (attended) idle = false }
+    LaunchedEffect(touched, login, idleAfter, locked, attended) {
         if (locked) {
             delay(PIN_PAD_WAIT)
             idle = true
-        } else if (config.idle.after > 0 && login == null) {
-            delay(config.idle.after * 60_000L)
+        } else if (!attended && idleAfter > 0 && login == null) {
+            delay(idleAfter * 60_000L)
             detail = null
             idle = true
         }
     }
     val talk by hearing.talk.collectAsState(null)
     val talking = talk != null
-    LaunchedEffect(opened, touched, talking, config.idle.after) {
+    LaunchedEffect(opened, touched, talking, idleAfter) {
         if (opened && !talking) {
-            delay((config.idle.after.takeIf { it > 0 } ?: OPEN_FOR) * 60_000L)
+            delay((idleAfter.takeIf { it > 0 } ?: OPEN_FOR) * 60_000L)
             guard.close()
         }
     }
@@ -158,7 +170,6 @@ fun App(
     val key = entered ?: config.assistant.geminiKey.ifEmpty { null }
     val wake by settings.wake.collectAsState()
     val allowed by hearing.allowed.collectAsState()
-    val inFront by hearing.inFront.collectAsState()
     val ears by hearing.ears.collectAsState()
     LaunchedEffect(engine, key, wake, allowed, inFront, locked) {
         if (key != null && allowed && inFront && !locked)
@@ -181,6 +192,7 @@ fun App(
         LocalPlace provides place,
         LocalHome provides home,
         LocalGuard provides guard,
+        LocalSight provides sight,
         LocalAssistant provides
             remember(hearing, geminiKey) { AssistantControls(hearing, geminiKey, askPermission) },
         LocalOpen provides { detail = it },
@@ -284,7 +296,7 @@ fun App(
                         detail = null
                     },
                 ) {
-                    DetailBody(it, settings, layout, background, sun)
+                    DetailBody(it, settings, layout, background, sun, idleAfter)
                 }
             }
             AnimatedVisibility(idle, enter = fadeIn(tween(900)), exit = fadeOut(tween(250))) {

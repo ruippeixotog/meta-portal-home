@@ -167,6 +167,33 @@ class Settings(context: Context) {
         save { putBoolean("wake", value) }
     }
 
+    /**
+     * The minutes until the clock chosen on this device, 0 for never, or null for the layout's own.
+     */
+    val idleAfter =
+        MutableStateFlow(if ("idle_after" in prefs) prefs.getInt("idle_after", 0) else null)
+
+    fun setIdleAfter(value: Int) {
+        idleAfter.value = value
+        save { putInt("idle_after", value) }
+    }
+
+    /** Whether somebody who comes near wakes the dashboard. */
+    val approach = MutableStateFlow(prefs.getBoolean("approach", false))
+
+    fun setApproach(value: Boolean) {
+        approach.value = value
+        save { putBoolean("approach", value) }
+    }
+
+    /** How many metres away counts as near. */
+    val reach = MutableStateFlow(prefs.getFloat("reach", 2.5f))
+
+    fun setReach(value: Float) {
+        reach.value = value
+        save { putFloat("reach", value) }
+    }
+
     /** The background chosen on this device, or null for the layout's own. */
     val background =
         MutableStateFlow(

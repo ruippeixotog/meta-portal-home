@@ -31,6 +31,7 @@ import net.ruippeixotog.metaportalhome.HomeApp
 import net.ruippeixotog.metaportalhome.LoginPage
 import net.ruippeixotog.metaportalhome.LoginScan
 import net.ruippeixotog.metaportalhome.Settings
+import net.ruippeixotog.metaportalhome.Sight
 import net.ruippeixotog.metaportalhome.core.DeviceCode
 import net.ruippeixotog.metaportalhome.core.Place
 import net.ruippeixotog.metaportalhome.core.Point
@@ -92,6 +93,7 @@ sealed interface Detail {
 
 val LocalEngine = staticCompositionLocalOf<Engine> { error("No engine") }
 val LocalHome = staticCompositionLocalOf<HomeApp> { error("No home app") }
+val LocalSight = staticCompositionLocalOf<Sight> { error("No sight") }
 val LocalPlace = staticCompositionLocalOf<Place?> { null }
 val LocalOpen = staticCompositionLocalOf<(Detail?) -> Unit> { {} }
 val LocalSignIn = staticCompositionLocalOf<(String) -> Unit> { {} }

@@ -10,6 +10,7 @@
 - [Weather](#weather)
 - [Connect Octopus Energy](#connect-octopus-energy)
 - [Settings on the device](#settings-on-the-device)
+- [Wake it when somebody comes near](#wake-it-when-somebody-comes-near)
 - [Make it the home screen](#make-it-the-home-screen)
 - [Themes and the time of day](#themes-and-the-time-of-day)
 - [Create a background](#create-a-background)
@@ -129,7 +130,7 @@ Unknown keys are reported as mistakes, which catches typing errors.
 
 | Key | Default | Meaning |
 | --- | --- | --- |
-| `after` | `5` | Minutes without a touch until the idle clock. `0` turns it off |
+| `after` | `5` | Minutes without a touch until the idle clock. `0` turns it off. A choice made in Settings on the device wins |
 | `night_from`, `night_to` | `"22:30"`, `"07:00"` | When the idle clock is dimmed and amber. Keep the quotes |
 
 `assistant` takes these keys:
@@ -427,6 +428,9 @@ The sections are on the left. Under each name is its current state, in red when 
 | Accounts | Each source that needs a sign-in | Shows its state, with **Sign in** and **Sign out** |
 | Voice assistant | "Hey Portal" | Turns listening for the wake phrase on and off. It appears once there is a key |
 | | Gemini key | Takes the key, or removes it. See [Set up the voice assistant](#set-up-the-voice-assistant) |
+| Sleep | Show the clock after | How long without a touch until the idle clock, or never. Overrides `idle.after` in the layout on this device |
+| | Wake when somebody comes near | Shows the dashboard in place of the clock while somebody is near. See [Wake it when somebody comes near](#wake-it-when-somebody-comes-near) |
+| | Distance | What counts as near, from 0.5 to 5 metres |
 | Protected mode | Lock while everybody is out | Locks the dashboard while nobody is home. See [Lock it while everybody is out](#lock-it-while-everybody-is-out) |
 | | PIN, Lock after, People | What opens it, how soon it locks, and who lives in the house |
 | Dashboard | Home app | Makes the dashboard the Portal's home screen. See [Make it the home screen](#make-it-the-home-screen) |
@@ -449,7 +453,7 @@ It follows the people in the layout's first Home Assistant:
 | --- | --- |
 | Everybody has been away for the time in **Lock after** | The dashboard locks |
 | Somebody comes home | It opens at once. Phones can take a few minutes to report it |
-| The PIN is entered | It opens until nobody touches it for `idle.after` minutes, or 5 when that is `0` |
+| The PIN is entered | It opens until nobody touches it for the time in **Settings → Sleep → Show the clock after**, or 5 minutes when that is **Never** |
 | Someone can't be located, or Home Assistant can't be reached | It stays as it was, locked or not |
 | The PIN is wrong 5 times | The keys rest for 30 seconds, then twice as long after each wrong PIN, up to 15 minutes. Coming home ends this |
 
@@ -460,6 +464,36 @@ adb shell pm clear net.ruippeixotog.metaportalhome
 ```
 
 This keeps guests out of the dashboard, but does not secure the Portal. People can still leave the dashboard for Meta's own screens, and calls can still appear over it.
+
+## Wake it when somebody comes near
+
+The dashboard can take the place of the idle clock when somebody comes near, and stay while they do. It is off until you turn it on.
+
+The Portal's own software finds people with its camera, and writes where they are to the system log. The dashboard reads only that. It never uses the camera itself, and keeps and sends nothing.
+
+1. Open the camera's cover, and leave it open.
+2. With the Portal connected over USB, allow the dashboard to read the system log:
+
+   ```sh
+   adb shell pm grant net.ruippeixotog.metaportalhome android.permission.READ_LOGS
+   ```
+
+3. Turn on **Settings → Sleep → Wake when somebody comes near**. If something is missing, the screen shows what to do next: restart the dashboard, or turn on **Enable AI logging** in the Portal's camera settings. That screen has many other options, which are best left alone. It saves when you leave it.
+4. Set the **Distance**, then step back. The blue dot on the slider shows where the Portal sees you, and the text below it says whether that wakes the dashboard.
+
+| Situation | What happens |
+| --- | --- |
+| Somebody comes near | The dashboard shows as soon as the Portal recognises a person, usually about 5 seconds after they come into view |
+| They stay | It stays, without a touch |
+| They leave | The clock returns after the time in **Show the clock after** |
+| It is night, from `idle.night_from` to `idle.night_to` | The dimmed clock stays until it is touched |
+| The dashboard is locked | It stays locked, and the PIN is still needed |
+
+- Distances are estimates, worked out as the Portal's own software does, from how large a head looks and how wide the camera sees. While a head is out of the picture, the width of the body stands in for it. They assume an adult's head, so children seem farther away. A Portal that looks up or down at people also changes them. Trust the blue dot over the number.
+- People the camera sees poorly, as in a dark room, may not wake it.
+- While the cover is open, the Portal's software looks for people all the time, whether or not this is on. On a 10-inch Portal it keeps about two of the eight processor cores busy.
+- The permission lets the dashboard read the logs of every app, although it reads only these records. To take it back, use `pm revoke` in place of `pm grant`.
+- With AI logging on, the system log fills sooner, so it goes back less far when you look for a problem.
 
 ## Make it the home screen
 
@@ -564,5 +598,6 @@ Format the code with `./gradlew ktfmtFormat`. Run the tests with `./gradlew :cor
 | "Hey Portal" does nothing | The microphone at the bottom right is crossed out when the app isn't listening. Check the switch in **Settings → Voice assistant**. Background noise and distance make the phrase harder to recognise, so try the microphone button too |
 | "Gemini doesn’t offer the layout’s model" | Correct `model` under `assistant` in the layout |
 | "Gemini’s limit is used up for now" | The key's free limit was reached. Wait, or turn on billing for its project |
+| It doesn't wake when somebody comes near | Look at **Settings → Sleep**, which names what is missing. At night only a touch wakes it |
 | Google asks for a sign-in every week | The project is still in **Testing**. Publish it to **In production** |
 | The sunrise and sunset times are wrong | Check the location of the **Home** zone in Home Assistant, and the Portal's time zone |

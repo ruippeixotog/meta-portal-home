@@ -28,6 +28,7 @@ class MainActivity : ComponentActivity() {
 
     private lateinit var home: HomeApp
     private lateinit var hearing: Hearing
+    private lateinit var sight: Sight
     private val permission =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) {
             hearing.checkPermission()
@@ -38,6 +39,7 @@ class MainActivity : ComponentActivity() {
         home = HomeApp(this)
         home.passOn(intent)
         hearing = Hearing(applicationContext, http)
+        sight = Sight(applicationContext)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         val settings = Settings(this)
         val layout = Layout(this, http, settings)
@@ -59,6 +61,7 @@ class MainActivity : ComponentActivity() {
                     layout,
                     home,
                     hearing,
+                    sight,
                     key,
                     guard,
                     { permission.launch(Manifest.permission.RECORD_AUDIO) },

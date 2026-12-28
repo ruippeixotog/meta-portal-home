@@ -22,6 +22,7 @@ fun DetailBody(
     layout: Layout,
     background: Background,
     sun: Sun,
+    idleAfter: Int,
 ) =
     when (detail) {
         is Detail.Light -> LightDetail(detail)
@@ -40,7 +41,8 @@ fun DetailBody(
         is Detail.SignInForm -> SignInFormDetail(detail.name)
         is Detail.SignInPage -> SignInPageDetail(detail.page)
         Detail.GeminiKey -> GeminiKeyDetail()
-        is Detail.Settings -> SettingsDetail(detail.section, settings, layout, background, sun)
+        is Detail.Settings ->
+            SettingsDetail(detail.section, settings, layout, background, sun, idleAfter)
     }
 
 @Composable

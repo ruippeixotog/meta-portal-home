@@ -1,5 +1,6 @@
 package net.ruippeixotog.metaportalhome.ui.settings
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -7,6 +8,9 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material3.Icon
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -30,27 +34,58 @@ internal fun Group(title: String, note: String? = null, content: @Composable () 
         Box(Modifier.padding(top = 10.dp)) { content() }
     }
 
-/** One row of the settings, with its [control] at the end and an optional [mark] at the start. */
+/**
+ * One row of the settings, with its [control] at the end and an optional [mark] at the start. An
+ * [info] button after the title unfolds a longer explanation.
+ */
 @Composable
 internal fun Setting(
     title: String,
     note: String,
     noteColor: Color = soft,
     mark: @Composable () -> Unit = {},
+    info: String? = null,
     control: @Composable () -> Unit = {},
-) =
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = 68.dp).padding(bottom = 14.dp),
-        Arrangement.spacedBy(16.dp),
-        Alignment.CenterVertically,
-    ) {
-        mark()
-        Column(Modifier.weight(1f)) {
-            Words(title, Type.title, lines = 2)
-            Words(note, Type.label, noteColor, lines = 3)
+) {
+    var open by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth().padding(bottom = 14.dp)) {
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 54.dp),
+            Arrangement.spacedBy(16.dp),
+            Alignment.CenterVertically,
+        ) {
+            mark()
+            Column(Modifier.weight(1f)) {
+                if (info == null) Words(title, Type.title, lines = 2)
+                else
+                    Row(
+                        Modifier.press { open = !open },
+                        Arrangement.spacedBy(10.dp),
+                        Alignment.CenterVertically,
+                    ) {
+                        Words(title, Type.title, modifier = Modifier.weight(1f, false), lines = 2)
+                        Icon(Icons.Outlined.Info, "More about this", Modifier.size(22.dp), soft)
+                    }
+                Words(note, Type.label, noteColor, lines = 3)
+            }
+            control()
         }
-        control()
+        if (info != null)
+            AnimatedVisibility(open) {
+                Words(
+                    info,
+                    Type.label,
+                    modifier =
+                        Modifier.fillMaxWidth()
+                            .padding(top = 12.dp)
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(LocalPalette.current.raised)
+                            .padding(18.dp),
+                    lines = 12,
+                )
+            }
     }
+}
 
 /** One choice out of several. */
 @OptIn(ExperimentalLayoutApi::class)

@@ -39,6 +39,7 @@ enum class SettingsSection(val title: String, val icon: ImageVector) {
     APPEARANCE("Appearance", Icons.Rounded.Palette),
     ACCOUNTS("Accounts", Icons.Rounded.AccountCircle),
     ASSISTANT("Voice assistant", Icons.Rounded.Mic),
+    SLEEP("Sleep", Icons.Rounded.Bedtime),
     PROTECTION("Protected mode", Icons.Rounded.Lock),
     DASHBOARD("Dashboard", Icons.Rounded.Dashboard),
 }
@@ -54,6 +55,7 @@ internal fun SettingsDetail(
     layout: Layout,
     background: Background,
     sun: Sun,
+    idleAfter: Int,
 ) {
     var section by remember { mutableStateOf(first) }
     Row(Modifier.width(960.dp).height(520.dp), Arrangement.spacedBy(36.dp)) {
@@ -69,6 +71,7 @@ internal fun SettingsDetail(
                         SettingsSection.APPEARANCE -> appearanceSummary(settings, background)
                         SettingsSection.ACCOUNTS -> accountsSummary()
                         SettingsSection.ASSISTANT -> assistantSummary(settings)
+                        SettingsSection.SLEEP -> sleepSummary(settings, idleAfter)
                         SettingsSection.PROTECTION -> protectionSummary()
                         SettingsSection.DASHBOARD -> dashboardSummary(layout)
                     }
@@ -83,6 +86,7 @@ internal fun SettingsDetail(
                         SettingsSection.APPEARANCE -> AppearanceSettings(settings, background, sun)
                         SettingsSection.ACCOUNTS -> AccountSettings()
                         SettingsSection.ASSISTANT -> AssistantSettings(settings)
+                        SettingsSection.SLEEP -> SleepSettings(settings, idleAfter)
                         SettingsSection.PROTECTION -> ProtectionSettings()
                         SettingsSection.DASHBOARD -> DashboardSettings(settings, layout)
                     }

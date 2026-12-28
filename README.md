@@ -14,6 +14,7 @@ A home screen and widget dashboard for the Facebook (Meta) Portal. It brings tog
 - **Spotify:** what is playing, on any speaker Spotify lists
 - **Backgrounds:** Miramar and London, drawn for every part of the day, or a plain one
 - **Home screen:** the dashboard can take the place of the Portal's own, with a switch in its settings
+- **Sleep and wake:** a clock takes over after a while, and gives way to the dashboard when somebody comes near, if you turn it on
 - **Signing in** happens on the device, and the layout reloads without a rebuild
 
 ## Quick start
@@ -32,7 +33,7 @@ The app starts with sample data. The **[user guide](docs/guide.md)** covers writ
 
 | Folder | What it holds |
 | --- | --- |
-| `core/` | The YAML format and its checks, sign-in, the data sources, and the voice assistant's conversations. Plain Kotlin, without Android |
+| `core/` | The YAML format and its checks, sign-in, the data sources, the voice assistant's conversations, and how near people are. Plain Kotlin, without Android |
 | `app/` | The Portal app, in Jetpack Compose |
 | `config/` | The sample layout, packaged with the app |
 | `docs/` | The user guide |
