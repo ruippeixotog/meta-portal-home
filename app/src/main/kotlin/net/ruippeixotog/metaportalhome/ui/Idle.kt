@@ -8,14 +8,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import java.time.ZoneId
+import java.time.ZonedDateTime
 import net.ruippeixotog.metaportalhome.Engine
-import net.ruippeixotog.metaportalhome.core.WidgetConfig
-import net.ruippeixotog.metaportalhome.core.sources.CalendarSource
+import net.ruippeixotog.metaportalhome.core.sources.MusicSource
+import net.ruippeixotog.metaportalhome.core.sources.nextToday
+import net.ruippeixotog.metaportalhome.ui.widgets.Cover
 
 /**
  * The clock shown when nobody is using the dashboard. It moves a little each minute to spare the
- * screen. When [private], it leaves out the next event.
+ * screen. When [private], it leaves out the next event and the song.
  */
 @Composable
 internal fun Idle(
@@ -25,17 +26,6 @@ internal fun Idle(
     wake: () -> Unit,
 ) {
     val now by rememberNow()
-    val weather =
-        remember(engine) {
-            engine.config.widgets.filterIsInstance<WidgetConfig.Weather>().firstOrNull()
-        }
-    val calendar =
-        remember(engine) {
-            engine.config.widgets.filterIsInstance<WidgetConfig.Calendar>().firstOrNull()
-                ?: engine.sourcesOf<CalendarSource>().keys.firstOrNull()?.let {
-                    WidgetConfig.Calendar(listOf(0, 0), listOf(1, 1), it)
-                }
-        }
     val step = now.minute % 8
     val ink = if (night) Color(0xFF8C6A45) else Color(0xFFF2F0EA)
     val soft = if (night) Color(0xFF5F4A33) else Color(0xFF9DA7A8)
@@ -54,42 +44,66 @@ internal fun Idle(
                     ink,
                 )
                 Words(now.toInstant().show("EEEE, d MMMM"), type(34.sp), soft)
-                if (!night)
+                if (!night) {
                     Row(
                         Modifier.padding(top = 44.dp).heightIn(min = 64.dp),
                         Arrangement.spacedBy(44.dp),
                         Alignment.CenterVertically,
                     ) {
-                        weather?.let { w ->
-                            weather(w.source)?.now?.let { weather ->
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    WeatherArt(weather.sky, 60.dp, night = weather.night)
-                                    Words(
-                                        degrees(weather.temperature),
-                                        type(34.sp),
-                                        ink,
-                                        Modifier.padding(start = 14.dp),
-                                    )
-                                }
-                            }
-                        }
-                        val events = calendar?.takeUnless { private }?.let { calendarEvents(it) }
-                        events
-                            ?.firstOrNull {
-                                !it.allDay &&
-                                    it.start > now.toInstant() &&
-                                    it.on(now.toLocalDate(), ZoneId.systemDefault())
-                            }
-                            ?.let {
-                                Words(
-                                    "${it.start.clock()}  ${it.title}",
-                                    type(26.sp),
-                                    ink,
-                                    Modifier.widthIn(max = 560.dp),
-                                )
-                            }
+                        WeatherNow(engine.config.idleWeather)
+                        if (!private) NextEvent(engine.config.idleNextEvent, now)
                     }
+                    if (!private) NowPlaying(engine.config.idleNowPlaying)
+                }
             }
+        }
+    }
+}
+
+@Composable
+private fun WeatherNow(sources: List<String>) {
+    val weather = sources.mapNotNull { weather(it)?.now }.firstOrNull() ?: return
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        WeatherArt(weather.sky, 60.dp, night = weather.night)
+        Words(
+            degrees(weather.temperature),
+            type(34.sp),
+            ink,
+            Modifier.padding(start = 14.dp),
+        )
+    }
+}
+
+@Composable
+private fun NextEvent(sources: List<String>, now: ZonedDateTime) {
+    val event = sources.flatMap { shownEvents(it).orEmpty() }.nextToday(now) ?: return
+    Words(
+        "${event.start.clock()}  ${event.title}",
+        type(26.sp),
+        ink,
+        Modifier.widthIn(max = 560.dp),
+    )
+}
+
+@Composable
+private fun NowPlaying(sources: List<String>) {
+    val engine = LocalEngine.current
+    val (source, song) =
+        sources
+            .map { engine.source<MusicSource>(it) }
+            .map { it to it.playback.collectAsState().value }
+            .firstNotNullOfOrNull { (source, now) ->
+                now?.takeIf { it.playing }?.let { source to it.song }
+            } ?: return
+    Row(
+        Modifier.padding(top = 28.dp),
+        Arrangement.spacedBy(18.dp),
+        Alignment.CenterVertically,
+    ) {
+        Cover(source, song, 72.dp)
+        Column(Modifier.widthIn(max = 560.dp)) {
+            Words(song.title, type(26.sp), ink)
+            Words(song.by, type(20.sp), soft)
         }
     }
 }

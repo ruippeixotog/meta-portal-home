@@ -26,6 +26,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
+import net.ruippeixotog.metaportalhome.CalendarPicks
 import net.ruippeixotog.metaportalhome.Engine
 import net.ruippeixotog.metaportalhome.HomeApp
 import net.ruippeixotog.metaportalhome.LoginPage
@@ -39,6 +40,7 @@ import net.ruippeixotog.metaportalhome.core.StockRef
 import net.ruippeixotog.metaportalhome.core.WidgetConfig
 import net.ruippeixotog.metaportalhome.core.arr
 import net.ruippeixotog.metaportalhome.core.num
+import net.ruippeixotog.metaportalhome.core.sources.CalendarChoice
 import net.ruippeixotog.metaportalhome.core.sources.CalendarEvent
 import net.ruippeixotog.metaportalhome.core.sources.CalendarSource
 import net.ruippeixotog.metaportalhome.core.sources.Entity
@@ -101,14 +103,27 @@ val LocalSettings = staticCompositionLocalOf<Settings> { error("No settings") }
 
 /** The events a calendar widget shows, or null until they are first read. */
 @Composable
-fun calendarEvents(widget: WidgetConfig.Calendar): List<CalendarEvent>? {
+fun calendarEvents(widget: WidgetConfig.Calendar): List<CalendarEvent>? =
+    calendarEvents(widget.source) { listOf(calendarChoice(widget, it)) }
+
+/** The events of a calendar source that some widget shows, or null until they are first read. */
+@Composable
+fun shownEvents(source: String): List<CalendarEvent>? =
+    calendarEvents(source) { calendarChoices(source, it) }
+
+@Composable
+private fun calendarEvents(
+    source: String,
+    choose: Engine.(CalendarPicks) -> List<CalendarChoice>,
+): List<CalendarEvent>? {
     val engine = LocalEngine.current
-    val source = engine.source<CalendarSource>(widget.source)
-    val events by source.events.collectAsState()
-    val calendars by source.calendars.collectAsState()
+    val calendar = engine.source<CalendarSource>(source)
+    val events by calendar.events.collectAsState()
+    val calendars by calendar.calendars.collectAsState()
     val picks by LocalSettings.current.calendars.collectAsState()
-    return remember(engine, widget, events, calendars, picks) {
-        events?.let { engine.calendarChoice(widget, picks).filter(it, calendars) }
+    val choices = engine.choose(picks)
+    return remember(events, calendars, choices) {
+        events?.let { all -> choices.flatMap { it.filter(all, calendars) } }
     }
 }
 

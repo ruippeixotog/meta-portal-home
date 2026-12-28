@@ -36,6 +36,22 @@ data class DashboardConfig(
         it.account == type
     }
 
+    /** The key of the source of one type, or none when there are several. */
+    private inline fun <reified S : SourceConfig> onlySource(): List<String> =
+        listOfNotNull(sources.filterValues { it is S }.keys.singleOrNull())
+
+    /** The idle clock shows the weather of the first of these that knows it. */
+    val idleWeather: List<String>
+        get() = idle.weather ?: onlySource<SourceConfig.OpenMeteo>()
+
+    /** The idle clock shows the earliest of the next events of these. */
+    val idleNextEvent: List<String>
+        get() = idle.nextEvent ?: onlySource<SourceConfig.GoogleCalendar>()
+
+    /** The idle clock shows the song of the first of these that is playing. */
+    val idleNowPlaying: List<String>
+        get() = idle.nowPlaying ?: onlySource<SourceConfig.Spotify>()
+
     /** The widgets of one kind that read from a source. */
     inline fun <reified W : WidgetConfig> widgetsOf(source: String): List<W> =
         widgets.filterIsInstance<W>().filter { it.source == source }
@@ -57,13 +73,18 @@ enum class Background {
 
 /**
  * The idle clock appears after [after] minutes without a touch; the screen is dimmed from
- * [nightFrom] to [nightTo].
+ * [nightFrom] to [nightTo]. [weather], [nextEvent] and [nowPlaying] are the keys of the sources for
+ * what it shows under the time. Null stands for the only source of the right type, or for none if
+ * there are several.
  */
 @Serializable
 data class IdleConfig(
     val after: Int = 5,
     @SerialName("night_from") val nightFrom: String = "22:30",
     @SerialName("night_to") val nightTo: String = "07:00",
+    val weather: List<String>? = null,
+    @SerialName("next_event") val nextEvent: List<String>? = null,
+    @SerialName("now_playing") val nowPlaying: List<String>? = null,
 )
 
 /** How a person can approve a risky action of the assistant. */
@@ -450,6 +471,9 @@ object ConfigParser {
             if (runCatching { LocalTime.parse(time) }.isFailure)
                 fail("idle.$key: '$time' is not a time such as \"22:30\"")
         }
+        checkSlot<SourceConfig.OpenMeteo>("weather", config.idle.weather, config)
+        checkSlot<SourceConfig.GoogleCalendar>("next_event", config.idle.nextEvent, config)
+        checkSlot<SourceConfig.Spotify>("now_playing", config.idle.nowPlaying, config)
         if (config.assistant.wakePhrases.isEmpty())
             fail("assistant.wake_phrases: at least one phrase is needed")
         for ((key, model) in
@@ -514,6 +538,18 @@ object ConfigParser {
         }
         for (type in AccountType.entries) checkAccounts(type, config)
         for (page in config.pages) checkPage(page, config)
+    }
+
+    /** Checks the sources [chosen] for a slot of the idle clock. */
+    private inline fun <reified S : SourceConfig> checkSlot(
+        slot: String,
+        chosen: List<String>?,
+        config: DashboardConfig,
+    ) {
+        for (key in chosen.orEmpty()) {
+            val source = config.sources[key] ?: fail("idle.$slot: there is no source called '$key'")
+            if (source !is S) fail("idle.$slot: source '$key' is of the wrong type")
+        }
     }
 
     private fun checkAccounts(type: AccountType, config: DashboardConfig) {

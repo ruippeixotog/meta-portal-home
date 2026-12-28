@@ -6,6 +6,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.Test
+import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
@@ -31,6 +32,7 @@ import net.ruippeixotog.metaportalhome.core.sources.Status
 import net.ruippeixotog.metaportalhome.core.sources.StockRange
 import net.ruippeixotog.metaportalhome.core.sources.WeatherReport
 import net.ruippeixotog.metaportalhome.core.sources.YahooStocks
+import net.ruippeixotog.metaportalhome.core.sources.nextToday
 import net.ruippeixotog.metaportalhome.core.sources.together
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -101,6 +103,35 @@ class ConfigTest {
         message("")
     }
 
+    @Test
+    fun `the idle clock picks a source by itself only when no other fits`() {
+        fun layout(idle: String) =
+            """
+            idle: $idle
+            sources:
+              c: {type: google_calendar, name: C}
+              w: {type: open_meteo, latitude: 1, longitude: 2}
+              s: {type: spotify, name: S}
+              b: {type: google_calendar, name: B}
+            pages: [{title: Home, widgets: []}]
+            """
+                .trimIndent()
+
+        val default = ConfigParser.parse(layout("{}"))
+        assertEquals(listOf("w"), default.idleWeather)
+        assertEquals(emptyList(), default.idleNextEvent)
+        assertEquals(listOf("s"), default.idleNowPlaying)
+
+        val some = ConfigParser.parse(layout("{weather: [], next_event: [b, c], now_playing: []}"))
+        assertEquals(emptyList(), some.idleWeather)
+        assertEquals(listOf("b", "c"), some.idleNextEvent)
+        assertEquals(emptyList(), some.idleNowPlaying)
+
+        assertContains(message(layout("{weather: [x]}")), "idle.weather: there is no source")
+        assertContains(message(layout("{next_event: [s]}")), "idle.next_event: source 's'")
+        assertContains(message(layout("{now_playing: [c]}")), "idle.now_playing: source 'c'")
+    }
+
     private fun limits(yaml: String): PriceLimits {
         val rates = "type: energy_rates, source: home, today: event.a, at: [0, 0], size: [4, 2]"
         val config = ConfigParser.parse(page("      - {$rates$yaml}\n"))
@@ -162,6 +193,21 @@ class ParsingTest {
             )!!
         assertTrue(evening.on(LocalDate.of(2026, 7, 1), zone))
         assertFalse(evening.on(LocalDate.of(2026, 7, 2), zone))
+    }
+
+    @Test
+    fun `the next event is the first still to start today`() {
+        fun at(id: String, start: String, end: String) =
+            event("""{"id":"$id","start":{"dateTime":"$start"},"end":{"dateTime":"$end"}}""")!!
+        val under = at("under way", "2026-07-01T09:00:00+01:00", "2026-07-01T11:00:00+01:00")
+        val late = at("late", "2026-07-01T20:00:00+01:00", "2026-07-01T21:00:00+01:00")
+        val soon = at("soon", "2026-07-01T12:00:00+01:00", "2026-07-01T13:00:00+01:00")
+        val tomorrow = at("tomorrow", "2026-07-02T08:00:00+01:00", "2026-07-02T09:00:00+01:00")
+        val allDay =
+            event("""{"id":"day","start":{"date":"2026-07-01"},"end":{"date":"2026-07-02"}}""")!!
+        val now = LocalDate.of(2026, 7, 1).atTime(10, 0).atZone(zone)
+        assertEquals(soon, listOf(allDay, under, late, soon, tomorrow).nextToday(now))
+        assertNull(listOf(allDay, under, tomorrow).nextToday(now))
     }
 
     @Test

@@ -4,6 +4,7 @@ import java.io.IOException
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import java.time.ZonedDateTime
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -92,6 +93,12 @@ data class CalendarChoice(
             .groupBy { it.id to it.start }
             .map { (_, copies) -> together(copies) }
     }
+}
+
+/** The first event with a time that starts later on the day of [now]. */
+fun List<CalendarEvent>.nextToday(now: ZonedDateTime): CalendarEvent? {
+    val today = filter { !it.allDay && it.on(now.toLocalDate(), now.zone) }
+    return today.filter { it.start > now.toInstant() }.minByOrNull { it.start }
 }
 
 interface CalendarSource : Source {

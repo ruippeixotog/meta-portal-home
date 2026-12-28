@@ -120,7 +120,7 @@ Unknown keys are reported as mistakes, which catches typing errors.
 | --- | --- | --- |
 | `theme` | `auto` | `auto` follows the sun. `light` and `dark` keep one look |
 | `background` | `miramar` | `miramar`, `london` or `plain`. A choice made in Settings on the device wins |
-| `idle` | See below | The idle clock and night dimming |
+| `idle` | See below | The idle clock, what it shows, and night dimming |
 | `assistant` | See below | The voice assistant |
 | `demo` | `false` | `true` shows sample data everywhere and connects to nothing |
 | `sources` | None | Where the data comes from, each under a name of your choice |
@@ -132,6 +132,11 @@ Unknown keys are reported as mistakes, which catches typing errors.
 | --- | --- | --- |
 | `after` | `5` | Minutes without a touch until the idle clock. `0` turns it off. A choice made in Settings on the device wins |
 | `night_from`, `night_to` | `"22:30"`, `"07:00"` | When the idle clock is dimmed and amber. Keep the quotes |
+| `weather` | The only `open_meteo` source | Sources for the weather now. The first one that knows it is shown |
+| `next_event` | The only `google_calendar` source | Sources for the next event today, which is the earliest among them |
+| `now_playing` | The only `spotify` source | Sources for the song playing now. The first one that is playing is shown |
+
+The last three are lists of names from `sources`, such as `next_event: [calendar]`. You can leave each out when a single source fits it. With several, nothing shows in its place until you list them. An empty list, `[]`, always shows nothing. At night the idle clock shows only the time and the date.
 
 `assistant` takes these keys:
 
@@ -252,7 +257,7 @@ Send the layout, press the **Google Calendar** card and follow the screen. The a
 
 ### 5. Choose the calendars
 
-Press the sliders icon on a calendar widget. Each widget has its own list, which starts with the calendars ticked in Google Calendar, or those the layout names for that widget. Your choices apply to this device only. The idle clock follows the first calendar widget in the layout. Birthdays are listed separately, although Google keeps them in the main calendar.
+Press the sliders icon on a calendar widget. Each widget has its own list, which starts with the calendars ticked in Google Calendar, or those the layout names for that widget. Your choices apply to this device only. The idle clock considers the events that any widget of its calendar sources shows, or those of the calendars ticked in Google Calendar if a source has no widget. Birthdays are listed separately, although Google keeps them in the main calendar.
 
 Events are read every 30 seconds. Invitations you declined are left out.
 
