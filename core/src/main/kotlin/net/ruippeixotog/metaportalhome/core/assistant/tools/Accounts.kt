@@ -33,7 +33,7 @@ class Accounts<out S>(val all: List<Account<S>>, val default: Account<S>? = null
                     "Use $UNCLEAR if they mean a particular account without saying whose, as in \"my\", and have not said who they are. " +
                     (if (together) "Use $EVERYONE if they mean all of them, as in \"our\". "
                     else "") +
-                    "Use $NOT_MENTIONED if they said nothing about whose it is. Never guess a name.",
+                    "Use $NOT_MENTIONED if they said nothing about whose it is. Never guess a name, and never ask whose before using this tool, as it says when that is needed.",
                 (all.mapNotNull { it.name } +
                         listOfNotNull(NOT_MENTIONED, UNCLEAR, EVERYONE.takeIf { together }))
                     .distinct(),
