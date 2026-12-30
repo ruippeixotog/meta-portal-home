@@ -167,6 +167,14 @@ class Settings(context: Context) {
         save { putBoolean("wake", value) }
     }
 
+    /** Whether the assistant keeps listening after an answer. */
+    val followUps = MutableStateFlow(prefs.getBoolean("follow_ups", true))
+
+    fun setFollowUps(value: Boolean) {
+        followUps.value = value
+        save { putBoolean("follow_ups", value) }
+    }
+
     /**
      * The minutes until the clock chosen on this device, 0 for never, or null for the layout's own.
      */

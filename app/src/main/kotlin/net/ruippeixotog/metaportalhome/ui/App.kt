@@ -173,7 +173,13 @@ fun App(
     val ears by hearing.ears.collectAsState()
     LaunchedEffect(engine, key, wake, allowed, inFront, locked) {
         if (key != null && allowed && inFront && !locked)
-            hearing.run(key, config.assistant, wake, engine.assistantTools::all)
+            hearing.run(
+                key,
+                config.assistant,
+                wake,
+                settings.followUps::value,
+                engine.assistantTools::all,
+            )
     }
     // Devices exposed or renamed in Home Assistant are picked up without a restart.
     LaunchedEffect(engine, key) {

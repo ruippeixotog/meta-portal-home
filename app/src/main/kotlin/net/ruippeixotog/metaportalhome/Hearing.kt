@@ -18,6 +18,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
@@ -34,6 +35,7 @@ import kotlinx.coroutines.withContext
 import net.ruippeixotog.metaportalhome.core.AssistantConfig
 import net.ruippeixotog.metaportalhome.core.assistant.Assistant
 import net.ruippeixotog.metaportalhome.core.assistant.GeminiLive
+import net.ruippeixotog.metaportalhome.core.assistant.Memory
 import net.ruippeixotog.metaportalhome.core.assistant.SentenceStart
 import net.ruippeixotog.metaportalhome.core.assistant.Talk
 import net.ruippeixotog.metaportalhome.core.assistant.WakePhrases
@@ -86,6 +88,7 @@ class Hearing(private val context: Context, private val http: OkHttpClient) {
     private val microphone = Mutex()
     private var model: Model? = null
     private var gemini: Pair<List<String>, GeminiLive>? = null
+    private val memory = Memory()
     @Volatile private var conversation: Job? = null
 
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -118,12 +121,13 @@ class Hearing(private val context: Context, private val http: OkHttpClient) {
 
     /**
      * Runs while the microphone may be used. Unless it should [wake] to a phrase, it opens only for
-     * conversations started by touch.
+     * conversations started by touch. [followUps] tells whether these go on after an answer.
      */
     suspend fun run(
         key: String,
         config: AssistantConfig,
         wake: Boolean,
+        followUps: () -> Boolean,
         tools: suspend () -> List<Tool>,
     ) = microphone.withLock {
         withContext(Dispatchers.IO) {
@@ -140,6 +144,10 @@ class Hearing(private val context: Context, private val http: OkHttpClient) {
                     speaker,
                     tools,
                     phrases,
+                    config.stopPhrases,
+                    followUps,
+                    memory,
+                    config.remember,
                     approval = config::approvalOf,
                     open = gemini::open,
                 )
@@ -189,7 +197,8 @@ class Hearing(private val context: Context, private val http: OkHttpClient) {
     }
 
     /**
-     * Keeps the microphone open. Without anything to be [listening] for, returns after one
+     * Keeps the microphone open. The wake phrase also counts while a conversation isn't attentive,
+     * and starts another in its place. Without anything to be [listening] for, returns after one
      * conversation.
      */
     @SuppressLint("MissingPermission") // [run] is called only while [allowed].
@@ -221,6 +230,7 @@ class Hearing(private val context: Context, private val http: OkHttpClient) {
                 val sentence = ArrayDeque<ByteArray>()
                 var sound: Channel<ByteArray>? = null
                 var start = SentenceStart()
+                var attentive = false
                 while (currentCoroutineContext().isActive) {
                     val pcm = ByteArray(FRAME)
                     val n = runInterruptible { record.read(pcm, 0, FRAME) }
@@ -228,18 +238,19 @@ class Hearing(private val context: Context, private val http: OkHttpClient) {
                         ears.value = Ears.FAILED
                         break
                     }
-                    val open = sound
-                    if (open != null) {
+                    val talking = conversation?.isActive == true
+                    if (sound != null && !talking && listening == null) break
+                    if (talking) sound?.trySend(pcm)
+                    if (talking && assistant.talk.value?.attentive != false) {
                         level.value = (Assistant.loudness(pcm) / 3_000).toFloat().coerceIn(0f, 1f)
-                        if (conversation?.isActive == true) {
-                            open.trySend(pcm)
-                            continue
-                        }
-                        sound = null
+                        attentive = true
+                        continue
+                    }
+                    if (attentive) {
+                        attentive = false
                         sentence.clear()
                         level.value = 0f
-                        if (listening == null) break
-                        listening.recogniser.reset()
+                        listening?.recogniser?.reset()
                         start = SentenceStart()
                     }
                     // The sound since the wake phrase, in bytes, once it is heard.
@@ -260,6 +271,7 @@ class Hearing(private val context: Context, private val http: OkHttpClient) {
                     if (ended) after = listening.after(listening.recogniser.result)
                     if (after != null || asked.value) {
                         asked.value = false
+                        conversation?.cancelAndJoin()
                         sound =
                             Channel<ByteArray>(Channel.UNLIMITED).also { channel ->
                                 after?.let { bytes ->

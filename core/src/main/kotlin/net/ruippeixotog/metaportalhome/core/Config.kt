@@ -105,15 +105,19 @@ enum class AccountType {
 
 /**
  * The voice assistant. A key entered on the device wins over [geminiKey]. Any of [wakePhrases]
- * starts a conversation. [searchModel] answers web questions when the key doesn't let [model]
- * search. Both must be models of the Gemini Live API. [approval] is how risky actions are approved,
- * except on the kinds of device in [approvalOverrides], which are named as in Home Assistant.
- * [defaultAccounts] are the keys of the sources to use when a request doesn't say whose.
+ * starts a conversation, and any of [stopPhrases] ends it. What was said in the last [remember]
+ * minutes is known to a new conversation. [searchModel] answers web questions when the key doesn't
+ * let [model] search. Both must be models of the Gemini Live API. [approval] is how risky actions
+ * are approved, except on the kinds of device in [approvalOverrides], which are named as in Home
+ * Assistant. [defaultAccounts] are the keys of the sources to use when a request doesn't say whose.
  */
 @Serializable
 data class AssistantConfig(
     @SerialName("gemini_key") val geminiKey: String = "",
     @SerialName("wake_phrases") val wakePhrases: List<String> = listOf("Hey Portal"),
+    @SerialName("stop_phrases")
+    val stopPhrases: List<String> = listOf("Thank you", "Thanks", "OK", "Obrigado", "Obrigada"),
+    val remember: Int = 5,
     val model: String = "gemini-4-live",
     @SerialName("search_model") val searchModel: String = "gemini-live-1",
     val approval: Approval = Approval.TOUCH,
@@ -498,6 +502,11 @@ object ConfigParser {
                     "assistant.wake_phrases: '$phrase' must have two to four words, as a single word is too easily heard by mistake",
                 )
         }
+        for (phrase in config.assistant.stopPhrases) {
+            if (WakePhrases.words(phrase).isEmpty())
+                fail("assistant.stop_phrases: '$phrase' has no words")
+        }
+        if (config.assistant.remember < 0) fail("assistant.remember: must be 0 or more minutes")
         for ((key, source) in config.sources) {
             if (
                 source is SourceConfig.HomeAssistant &&

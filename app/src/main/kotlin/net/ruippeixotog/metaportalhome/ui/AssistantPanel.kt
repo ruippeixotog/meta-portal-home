@@ -213,7 +213,8 @@ private fun Waves(phase: Phase, hearing: Hearing) {
         when (phase) {
             Phase.LISTENING -> p.amber
             Phase.FAILED -> p.bad
-            Phase.THINKING -> p.soft
+            Phase.THINKING,
+            Phase.RESTING -> p.soft
             Phase.SPEAKING -> p.blue
         }
     Canvas(Modifier.size(34.dp)) {
@@ -226,6 +227,7 @@ private fun Waves(phase: Phase, hearing: Hearing) {
                         0.22f + 0.1f * sway + 0.68f * loud * (if (i == 1 || i == 2) 1f else 0.6f)
                     Phase.THINKING -> 0.2f + 0.2f * sway
                     Phase.SPEAKING -> 0.3f + 0.6f * sway
+                    Phase.RESTING,
                     Phase.FAILED -> 0.2f
                 } * size.height
             val x = gap * (i + 0.5f)

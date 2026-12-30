@@ -144,6 +144,8 @@ The last three are lists of names from `sources`, such as `next_event: [calendar
 | --- | --- | --- |
 | `gemini_key` | None | The Gemini API key. One entered on the device wins |
 | `wake_phrases` | `["Hey Portal"]` | What to say to start talking. See [Choose the wake phrases](#choose-the-wake-phrases) |
+| `stop_phrases` | `["Thank you", "Thanks", "OK", "Obrigado", "Obrigada"]` | What to say to end a conversation. See [Go on after an answer](#go-on-after-an-answer) |
+| `remember` | `5` | Minutes for which a new conversation knows what was said before. `0` makes each start afresh |
 | `model` | `gemini-4-live` | The Gemini model that talks. It must be [one for the Live API](https://aistudio.google.com/docs/models) |
 | `search_model` | `gemini-live-1` | The Live API model that answers web questions when the key doesn't let `model` search, as on the free tier |
 | `approval` | `touch` | How to approve risky actions: `touch` takes only a press on the screen, and `voice` takes a spoken yes too. See [Approve risky actions](#approve-risky-actions) |
@@ -341,7 +343,7 @@ Press the widget to choose a speaker, change the volume, or start something you 
 
 ## Set up the voice assistant
 
-Say **"Hey Portal"** and ask, in any language Gemini speaks. The answer is spoken and written on the screen. You can talk over it, or ask something else within about eight seconds, without repeating the phrase.
+Say **"Hey Portal"** and ask, in any language Gemini speaks. The answer is spoken and written on the screen. You can then [ask something else](#go-on-after-an-answer) without repeating the phrase.
 
 1. Create a key in [Google AI Studio](https://aistudio.google.com/apikey).
 2. Press the microphone at the bottom right and type the key, or put it at the top level of the layout file:
@@ -413,9 +415,25 @@ assistant: {gemini_key: "…", wake_phrases: ["Hey Portal", "Good morning house"
 
 Use English phrases of two to four words, whatever language you speak afterwards. Unusual words cause fewer false starts. Settings names any word the app can't recognise.
 
+### Go on after an answer
+
+The assistant listens for five seconds after each answer, and you can talk over it. It is told to respond only to what is meant for it, and to ignore people talking to each other. It can still get this wrong, for example when you ask somebody else to turn off a light.
+
+To be sure that it never answers by mistake, turn off **Settings → Voice assistant → Keep listening after an answer**. It then needs the wake phrase or the microphone button each time, except to answer something it asked you. You can say the wake phrase while it speaks to ask something else.
+
+Either way, it knows what was said in the last five minutes, so "And tomorrow?" works after the wake phrase too. This is kept only in the Portal's memory, and goes to Google with the next conversation. Change how long with `remember`.
+
+To end a conversation, say a stop phrase. These can be in any language:
+
+```yaml
+assistant: {gemini_key: "…", stop_phrases: ["Thank you", "Obrigado", "That's all"]}
+```
+
+A stop phrase counts only as a whole sentence, so "OK, and tomorrow?" goes on. It doesn't count when the assistant has asked you something, as "OK" may be your answer.
+
 ### What leaves the Portal
 
-The wake phrase is recognised on the Portal. What you say from then until the panel closes goes to Google, with the names and states of your devices and any calendar events, weather, stocks, electricity prices or home location the answer needs. Google may use it [to improve its products](https://aistudio.google.com/docs/terms), unless the key has billing or you are in the European Economic Area, Switzerland or the United Kingdom.
+The wake phrase is recognised on the Portal. What the Portal hears from then until the panel closes goes to Google, even when it isn't meant for the assistant. With **Keep listening after an answer** off, this stops when the answer starts, unless the assistant asks something. Along with it go what was said in the last few minutes, and the names and states of your devices and any calendar events, weather, stocks, electricity prices or home location the answer needs. Google may use it [to improve its products](https://aistudio.google.com/docs/terms), unless the key has billing or you are in the European Economic Area, Switzerland or the United Kingdom.
 
 ## Settings on the device
 
@@ -432,6 +450,7 @@ The sections are on the left. Under each name is its current state, in red when 
 | | Size | Makes everything smaller or larger. The Portal Mini starts on **Large** |
 | Accounts | Each source that needs a sign-in | Shows its state, with **Sign in** and **Sign out** |
 | Voice assistant | "Hey Portal" | Turns listening for the wake phrase on and off. It appears once there is a key |
+| | Keep listening after an answer | Lets you ask something else without the wake phrase. See [Go on after an answer](#go-on-after-an-answer) |
 | | Gemini key | Takes the key, or removes it. See [Set up the voice assistant](#set-up-the-voice-assistant) |
 | Sleep | Show the clock after | How long without a touch until the idle clock, or never. Overrides `idle.after` in the layout on this device |
 | | Wake when somebody comes near | Shows the dashboard in place of the clock while somebody is near. See [Wake it when somebody comes near](#wake-it-when-somebody-comes-near) |

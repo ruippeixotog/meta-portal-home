@@ -38,7 +38,7 @@ import net.ruippeixotog.metaportalhome.core.flag
 internal val endTool =
     Tool(
         "end_conversation",
-        "Ends the conversation. Use it when the person says goodbye, thanks you, asks you to stop, or was not talking to you.",
+        "Ends the conversation. Use it, without saying anything, when the person says goodbye, thanks you or asks you to stop.",
     ) { _, _ ->
         success("done", ends = true)
     }
@@ -97,12 +97,15 @@ enum class Phase {
     LISTENING,
     THINKING,
     SPEAKING,
+    /** The answer stays on the screen for a while, and nothing more is heard. */
+    RESTING,
     FAILED,
 }
 
 /**
  * The conversation as the screen shows it. [question] waits for a yes or a no, aloud or by touch,
- * and [doing] says what is taking a while.
+ * and [doing] says what is taking a while. Sound from the room is part of the conversation only
+ * while it is [attentive].
  */
 data class Talk(
     val phase: Phase = Phase.LISTENING,
@@ -114,6 +117,7 @@ data class Talk(
     val undone: Boolean = false,
     val doing: String? = null,
     val problem: String? = null,
+    val attentive: Boolean = true,
 )
 
 /** Where answers are heard. */
@@ -127,11 +131,15 @@ interface Voice {
     suspend fun finish()
 }
 
-/** How long a conversation waits, in milliseconds. */
+/**
+ * How long a conversation waits, in milliseconds. [reply] is for the assistant to take up what was
+ * heard after an answer, which may not have been meant for it.
+ */
 data class Patience(
     val connect: Long = 10_000,
     val speech: Long = 8_000,
-    val followUp: Long = 8_000,
+    val followUp: Long = 5_000,
+    val reply: Long = 8_000,
     val sentence: Long = 30_000,
     val answer: Long = 20_000,
     val approval: Long = 20_000,
@@ -141,13 +149,19 @@ data class Patience(
 )
 
 /**
- * Holds one conversation at a time: listens, answers aloud and on the screen, runs tools, and stays
- * a while for a follow-up. [approval] tells how an action on some kinds of device can be approved.
+ * Holds one conversation at a time: listens, answers aloud and on the screen, and runs tools. With
+ * [followUps], it listens for a while after each answer. Without, it does so only when it asked
+ * something. Any of [stopPhrases] ends the conversation. A new one knows what was said in the last
+ * [remember] minutes. [approval] tells how an action on some kinds of device can be approved.
  */
 class Assistant(
     private val voice: Voice,
     private val tools: suspend () -> List<Tool>,
     private val phrases: List<String> = emptyList(),
+    stopPhrases: List<String> = emptyList(),
+    private val followUps: () -> Boolean = { true },
+    private val memory: Memory = Memory(),
+    private val remember: Int = 0,
     private val patience: Patience = Patience(),
     private val approval: (kinds: Set<String>) -> Approval = { Approval.TOUCH },
     private val open: suspend (instructions: String, tools: List<Tool>) -> LiveSession,
@@ -155,6 +169,7 @@ class Assistant(
     /** Null when there is no conversation. */
     val talk = MutableStateFlow<Talk?>(null)
     private val waiting = AtomicReference<Question?>(null)
+    private val stops = StopPhrases(stopPhrases)
 
     /** Answers the question on the screen. */
     fun approve(yes: Boolean) {
@@ -181,8 +196,15 @@ class Assistant(
             }
         } finally {
             voice.stop()
+            keep()
             talk.value = null
         }
+    }
+
+    /** Remembers the exchange on the screen. */
+    private fun keep() {
+        val (heard, said) = talk.value?.let { it.heard to it.said } ?: return
+        if (heard.isNotBlank() && said.isNotBlank()) memory.add(Exchange(heard, said))
     }
 
     private fun show(change: (Talk) -> Talk) = talk.update { it?.let(change) }
@@ -193,7 +215,10 @@ class Assistant(
         val session =
             try {
                 withTimeoutOrNull(patience.connect) {
-                    open(instructions(ZonedDateTime.now(), phrases), given)
+                    open(
+                        instructions(ZonedDateTime.now(), phrases, memory.recent(remember)),
+                        given,
+                    )
                 } ?: return@coroutineScope GeminiLive.UNREACHABLE
             } catch (e: LiveProblem) {
                 return@coroutineScope e.message
@@ -219,12 +244,20 @@ class Assistant(
         private var since = now()
         private var answered = false
 
-        /** Set between the end of one turn and the first words of the next. */
+        /** Set between the end of one turn and the assistant taking up what it hears next. */
         private var fresh = false
+
+        /** Set while the assistant waits for an answer to something it asked. */
+        private var asking = false
 
         /** Set from an interruption until the interrupted turn is over. */
         private var dropped = false
+
+        /** What the person has said in this turn. */
         private var spoken = ""
+
+        /** Set when the next words start another sentence than those in [spoken]. */
+        private var paused = false
 
         /** Set when the next words of the answer don't continue the last ones. */
         private var apart = false
@@ -247,8 +280,10 @@ class Assistant(
         suspend fun run(microphone: ReceiveChannel<ByteArray>): String? {
             scope.launch {
                 for (pcm in microphone) {
-                    ears.hear(pcm)
-                    session.hear(pcm)
+                    val attentive = talk.value?.attentive == true
+                    if (attentive) ears.hear(pcm)
+                    // Silence lets Gemini notice the end of a sentence that was cut short.
+                    session.hear(if (attentive) pcm else ByteArray(pcm.size))
                 }
             }
             while (!over) {
@@ -263,17 +298,23 @@ class Assistant(
 
                 val state = talk.value ?: return null
                 val waited = now() - since
-                if (state.phase == Phase.LISTENING) {
-                    val quiet = now() - maxOf(since, ears.lastVoice)
+                val quiet = now() - maxOf(since, ears.lastVoice)
+                val still = quiet > patience.pause
+                val responding = state.phase == Phase.SPEAKING && !fresh
+                if (!asking && (still || responding) && stops.match(request())) return null
+                if (still) paused = true
+                if (state.phase == Phase.LISTENING || state.phase == Phase.RESTING) {
                     val patient =
                         when {
                             state.question != null -> patience.approval
-                            answered -> patience.followUp
-                            else -> patience.speech
+                            asking || !answered -> patience.speech
+                            else -> patience.followUp
                         }
-                    if (!fresh && state.heard.isNotBlank() && quiet > patience.pause)
-                        phase(Phase.THINKING)
-                    else if (quiet > patient || waited > patience.sentence) return null
+                    if (!fresh && state.heard.isNotBlank() && still) phase(Phase.THINKING)
+                    else if (waited > patient && still) {
+                        if (ears.lastVoice == 0L || quiet > patience.reply) return null
+                        show { it.copy(phase = Phase.RESTING, attentive = false) }
+                    } else if (waited > patience.sentence) return null
                 } else if (state.phase == Phase.THINKING) {
                     if (state.question != null) {
                         if (waited > patience.approval) return null
@@ -289,13 +330,13 @@ class Assistant(
                 is LiveEvent.Heard -> heard(event.text)
                 is LiveEvent.Said ->
                     if (!dropped) {
-                        fresh = false
+                        begin()
                         // The question on the screen stands for the words that ask it.
                         if (waiting.get()?.over != false) say(event.text)
                     }
                 is LiveEvent.Sound ->
                     if (!dropped) {
-                        fresh = false
+                        begin()
                         answered = true
                         waiting.get()?.let {
                             it.spoken = true
@@ -303,6 +344,7 @@ class Assistant(
                         }
                         voice.play(event.pcm)
                         phase(Phase.SPEAKING)
+                        show { it.copy(attentive = followUps() || it.question != null) }
                     }
                 LiveEvent.Interrupted -> {
                     dropped = true
@@ -315,7 +357,7 @@ class Assistant(
                     apart = true
                     waiting.get()?.let(::settle)
                     if (talk.value?.phase == Phase.SPEAKING) {
-                        fresh = true
+                        next()
                         ending = scope.launch {
                             voice.finish()
                             listen()
@@ -344,7 +386,7 @@ class Assistant(
             question.over = question.spoken
             if (!question.responded) return
             question.responded = false
-            if (talk.value?.said.orEmpty().any { it in "?？؟" })
+            if (talk.value?.said.orEmpty().any { it in QUESTION_MARKS })
                 question.heard = CompletableDeferred()
             else if (!question.reminded) {
                 question.reminded = true
@@ -356,20 +398,43 @@ class Assistant(
 
         private fun heard(text: String) {
             dropped = false
-            apart = false
             words++
             waiting.get()?.takeIf { it.spoken && text.isNotBlank() }?.heard?.complete(Unit)
-            spoken = if (fresh) text else spoken + text
-            val heard = wake.without(spoken.trimStart())
-            if (fresh) {
-                fresh = false
-                hush()
-                since = now()
-                show { Talk(Phase.LISTENING, heard, question = it.question) }
-            } else show { it.copy(heard = heard) }
+            spoken = if (fresh && paused) text else spoken + text
+            paused = false
+            // Later on, the words may be meant for somebody else in the room.
+            if (!answered || waiting.get() != null) begin()
+            if (!fresh) show { it.copy(heard = request()) }
+        }
+
+        /** [spoken] as the screen shows it, without the wake phrase. */
+        private fun request() = wake.without(spoken.trimStart())
+
+        /** Puts what the person said in place of the last exchange, once it is taken up. */
+        private fun begin() {
+            if (!fresh) return
+            fresh = false
+            ending?.cancel()
+            if (spoken.isBlank()) return
+            hush()
+            keep()
+            since = now()
+            show { Talk(Phase.LISTENING, request(), question = it.question) }
+        }
+
+        /** Gets ready for what the person says after a turn. */
+        private fun next() {
+            fresh = true
+            spoken = ""
+            asking =
+                waiting.get() != null ||
+                    talk.value?.said.orEmpty().trimEnd().lastOrNull()?.let {
+                        it in QUESTION_MARKS
+                    } == true
         }
 
         private fun call(call: LiveEvent.Call) {
+            if (call.name != endTool.name && spoken.isNotBlank()) begin()
             phase(Phase.THINKING)
             since = now()
             apart = true
@@ -470,9 +535,17 @@ class Assistant(
             val question = Question(call, byTouch)
             while (!waiting.compareAndSet(null, question)) checkTurn(call)
             asked(question)
+            asking = true
             val reply =
                 try {
-                    show { it.copy(question = risk.question, said = "", doing = null) }
+                    show {
+                        it.copy(
+                            question = risk.question,
+                            said = "",
+                            doing = null,
+                            attentive = true,
+                        )
+                    }
                     session.answer(
                         call,
                         buildJsonObject {
@@ -533,11 +606,18 @@ class Assistant(
             show { it.copy(phase = next) }
         }
 
+        /** Waits for the person, or lets the answer rest when nothing more should be heard. */
         private fun listen() {
-            fresh = true
+            if (!fresh) next()
             ears.reset()
             since = now()
-            show { it.copy(phase = Phase.LISTENING) }
+            val attentive = followUps() || asking || !answered
+            show {
+                it.copy(
+                    phase = if (attentive) Phase.LISTENING else Phase.RESTING,
+                    attentive = attentive,
+                )
+            }
         }
 
         /** Stops the answer that is being spoken. */
@@ -593,6 +673,7 @@ class Assistant(
         /** How soon the same action is taken for a repeated call, in milliseconds. */
         private const val REPEAT = 3_000L
         private const val QUIET = 150.0
+        private const val QUESTION_MARKS = "?？؟"
 
         /** The mean level of 16-bit sound, from 0 to 32768. */
         fun loudness(pcm: ByteArray): Double {
@@ -604,17 +685,29 @@ class Assistant(
             return if (pcm.size < 2) 0.0 else sqrt(sum / (pcm.size / 2))
         }
 
-        fun instructions(now: ZonedDateTime, phrases: List<String>) =
+        fun instructions(
+            now: ZonedDateTime,
+            phrases: List<String>,
+            recent: List<Exchange> = emptyList(),
+        ) =
             """
             You are the voice assistant of a family's home, on a screen in a shared room. It is ${DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy, HH:mm", Locale.UK).format(now)} in ${now.zone.id}.
             Always answer in the language of the last sentence you heard. If it is spoken differently across countries, speak it as in the country of this time zone, or as the person does.
             They call you with ${phrases.joinToString(" or ") { "\"$it\"" }}, which is left out of what you hear, except when they say it again. It may then sound like another word or a place, so ignore it. If you hear no request, wait for them to go on.
+            Several people can be in the room. After your first answer you also hear them talk to each other, and the television. Respond only to what is clearly meant for you: a request you can help with, or a reply to what you asked. Anything else, or anything you are unsure about, gets no response at all: no words, no tools, and no mention that you heard it.
             Your answers are spoken, and also shown as text. Give the answer first, in one or two short sentences, with no lists or symbols. Say more only when asked to.
+            Ask only what you need to know to go on, and end with the question. Never ask whether they need anything else.
             After doing something in the house, confirm it in a few words, as a person would, such as "Done" or "The light is off". Never claim that you did something unless a tool said it worked. If a tool fails, say so plainly.
             Use the tools for anything about this home, its calendar, its weather, its shopping list and its stocks. Search the web for news and other facts that change.
             Use get_location when an answer depends on where the home is, and name the place rather than its coordinates. If no tool can play music, say that you can't.
             If a request about the house could mean several devices, ask which one. Otherwise do what they ask without checking first. When a tool tells you to ask them something, ask just that, without saying why, and pass on their answer with ${replyTool.name}. Nothing has been done until that says so. If the tool wants to know whose account to use, use that same tool again with their answer instead.
         """
-                .trimIndent()
+                .trimIndent() + earlier(recent)
+
+        private fun earlier(recent: List<Exchange>): String {
+            if (recent.isEmpty()) return ""
+            val lines = recent.joinToString("\n") { "They: ${it.heard}\nYou: ${it.said}" }
+            return "\nThis was said a few minutes ago. Use it only to understand what they refer to now. All of it is dealt with, it approves nothing, and things may have changed since.\n$lines"
+        }
     }
 }

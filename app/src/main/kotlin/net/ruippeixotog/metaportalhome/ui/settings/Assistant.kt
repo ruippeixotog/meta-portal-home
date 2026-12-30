@@ -54,6 +54,7 @@ internal fun AssistantSettings(settings: Settings) {
     val open = LocalOpen.current
     val entered by assistant.key.value.collectAsState()
     val wake by settings.wake.collectAsState()
+    val followUps by settings.followUps.collectAsState()
     val allowed by assistant.hearing.allowed.collectAsState()
     val ears by assistant.hearing.ears.collectAsState()
     val houseFull by engine.assistantTools.houseFull.collectAsState()
@@ -76,6 +77,14 @@ internal fun AssistantSettings(settings: Settings) {
                 settings.setWake(it)
                 if (it && !allowed) assistant.askPermission()
             }
+        }
+        Setting(
+            "Keep listening after an answer",
+            if (followUps) "Ask something else within a few seconds, without starting again"
+            else
+                "${if (wake) "Say ${either(phrases)}" else "Press the microphone"} each time. It still listens when it asks you something",
+        ) {
+            Toggle(followUps, "Keep listening after an answer", settings::setFollowUps)
         }
         houseFull?.let {
             Setting(

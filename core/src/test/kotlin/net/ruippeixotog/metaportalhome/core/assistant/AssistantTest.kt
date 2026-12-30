@@ -7,6 +7,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -68,6 +69,34 @@ class WakePhraseTest {
     }
 }
 
+class StopPhrasesTest {
+    @Test
+    fun `only whole sentences stop it`() {
+        val stops = StopPhrases(listOf("OK", "Thank you", "Obrigado"))
+        for (text in listOf("ok", " Thank you! ", "OK, obrigado.")) assertTrue(stops.match(text))
+        for (text in listOf("", "OK, and tomorrow?", "Thank", "Okay", "Say thank you")) assertFalse(
+            stops.match(text),
+        )
+        assertFalse(StopPhrases(emptyList()).match("ok"))
+    }
+}
+
+class MemoryTest {
+    @Test
+    fun `exchanges are forgotten after a while`() {
+        var now = 0L
+        val memory = Memory { now }
+        val (first, second) = listOf(Exchange("a", "b"), Exchange("c", "d"))
+        memory.add(first)
+        now = 60_000
+        memory.add(second)
+        assertEquals(listOf(first, second), memory.recent(5))
+        now = 5 * 60_000
+        assertEquals(listOf(second), memory.recent(5))
+        assertEquals(emptyList(), memory.recent(0))
+    }
+}
+
 class PhraseConfigTest {
     private fun read(assistant: String) =
         ConfigParser.parse(
@@ -95,6 +124,19 @@ class PhraseConfigTest {
                     .message!!,
         )
         kotlin.test.assertFailsWith<ConfigException> { read("{wake_phrases: []}") }
+    }
+
+    @Test
+    fun `how conversations end and are remembered comes from the layout`() {
+        assertTrue("Obrigado" in read("{gemini_key: k}").stopPhrases)
+        assertEquals(5, read("{gemini_key: k}").remember)
+        val own = read("{stop_phrases: [Já chega], remember: 0}")
+        assertEquals(listOf("Já chega") to 0, own.stopPhrases to own.remember)
+        assertEquals(emptyList(), read("{stop_phrases: []}").stopPhrases)
+        for ((key, wrong) in listOf("stop_phrases" to "['!']", "remember" to "-1")) assertTrue(
+            "assistant.$key" in
+                kotlin.test.assertFailsWith<ConfigException> { read("{$key: $wrong}") }.message!!,
+        )
     }
 
     @Test
@@ -651,6 +693,7 @@ class ConversationTest {
             connect = 500,
             speech = 600,
             followUp = 600,
+            reply = 1_200,
             sentence = 3_000,
             answer = 1_000,
             approval = 600,
@@ -663,14 +706,33 @@ class ConversationTest {
         tools: List<Tool> = emptyList(),
         added: List<Tool> = emptyList(),
         approval: (Set<String>) -> Approval = { Approval.VOICE },
-        block: suspend (Assistant, FakeSession, FakeVoice, Channel<ByteArray>) -> Unit,
+        followUps: Boolean = true,
+        memory: Memory = Memory(),
+        opened: (String) -> Unit = {},
+        block:
+            suspend CoroutineScope.(
+                Assistant,
+                FakeSession,
+                FakeVoice,
+                Channel<ByteArray>,
+            ) -> Unit,
     ) =
         runBlocking(Dispatchers.Default) {
             val session = FakeSession().also { it.tools = added }
             val voice = FakeVoice()
             val microphone = Channel<ByteArray>(Channel.UNLIMITED)
             val assistant =
-                Assistant(voice, { tools }, patience = quick, approval = approval) { _, _ ->
+                Assistant(
+                    voice,
+                    { tools },
+                    stopPhrases = listOf("Thank you", "OK"),
+                    followUps = { followUps },
+                    memory = memory,
+                    remember = 5,
+                    patience = quick,
+                    approval = approval,
+                ) { instructions, _ ->
+                    opened(instructions)
                     session
                 }
             val talk = launch { assistant.converse(microphone) }
@@ -703,9 +765,9 @@ class ConversationTest {
             )
             assertEquals(1, v.played.value)
             assertEquals(1, s.heard.size)
-            s.say(LiveEvent.Heard("E amanhã?"))
+            s.say(LiveEvent.Heard("E amanhã?"), LiveEvent.Sound(ByteArray(2)))
             assertEquals("", a.until { it?.heard == "E amanhã?" }!!.said)
-            s.say(LiveEvent.Sound(ByteArray(2)), LiveEvent.TurnDone)
+            s.say(LiveEvent.TurnDone)
         }
 
     @Test
@@ -727,10 +789,124 @@ class ConversationTest {
         assertTrue(v.stops.value > 0)
     }
 
+    private fun pcm(level: Int) =
+        ByteArray(3_200) { if (it % 2 == 0) level.toByte() else (level shr 8).toByte() }
+
+    /** Has a question answered with [said], and waits until the answer was heard. */
+    private suspend fun FakeSession.answers(
+        assistant: Assistant,
+        said: String,
+        phase: Phase = Phase.LISTENING,
+    ): Talk {
+        say(LiveEvent.Heard("Hi"), LiveEvent.Said(said), LiveEvent.Sound(ByteArray(2)))
+        assistant.until { it?.phase == Phase.SPEAKING }
+        say(LiveEvent.TurnDone)
+        return assistant.until { it?.phase == phase }!!
+    }
+
+    @Test
+    fun `what isn't meant for the assistant leaves the answer on the screen`() {
+        val memory = Memory()
+        run(memory = memory) { a, s, _, _ ->
+            s.answers(a, "Hello.")
+            s.say(LiveEvent.Heard("Dinner is ready"))
+            kotlinx.coroutines.delay(300)
+            assertEquals("Hi" to "Hello.", a.talk.value?.let { it.heard to it.said })
+            s.say(LiveEvent.Heard("And now?"), LiveEvent.Said("Bye."))
+            assertEquals("And now?", a.until { it?.said == "Bye." }!!.heard)
+        }
+        assertEquals(
+            listOf(Exchange("Hi", "Hello."), Exchange("And now?", "Bye.")),
+            memory.recent(5),
+        )
+    }
+
+    @Test
+    fun `talk in the room doesn't keep it listening`() = run { a, s, _, mic ->
+        s.answers(a, "Hello.")
+        repeat(10) {
+            mic.send(pcm(2_000))
+            kotlinx.coroutines.delay(50)
+        }
+        val talking = launch {
+            while (true) {
+                repeat(6) {
+                    mic.send(pcm(2_000))
+                    kotlinx.coroutines.delay(50)
+                }
+                repeat(7) {
+                    mic.send(pcm(3))
+                    kotlinx.coroutines.delay(50)
+                }
+            }
+        }
+        assertFalse(a.until { it?.phase == Phase.RESTING }!!.attentive)
+        a.until { it == null }
+        talking.cancel()
+    }
+
+    @Test
+    fun `without follow-ups, it listens only for what it asked`() {
+        run(followUps = false) { a, s, _, mic ->
+            assertFalse(s.answers(a, "Hello.", Phase.RESTING).attentive)
+            mic.send(pcm(2_000))
+            kotlinx.coroutines.delay(100)
+            assertTrue(s.heard.last().all { it == 0.toByte() })
+        }
+        run(followUps = false) { a, s, _, _ ->
+            s.say(LiveEvent.Heard("What's"), LiveEvent.Interrupted, LiveEvent.TurnDone)
+            s.say(LiveEvent.Heard("the time?"))
+            assertTrue(a.until { it?.heard == "the time?" }!!.attentive)
+            s.say(LiveEvent.Sound(ByteArray(2)), LiveEvent.TurnDone)
+        }
+        run(followUps = false) { a, s, _, _ ->
+            assertTrue(s.answers(a, "Which light?").attentive)
+            s.say(LiveEvent.Heard("The bedroom's"), LiveEvent.Said("Done."))
+            s.say(LiveEvent.Sound(ByteArray(2)), LiveEvent.TurnDone)
+            assertEquals("Done.", a.until { it?.phase == Phase.RESTING }!!.said)
+        }
+        run(listOf(risky), followUps = false) { a, s, _, _ ->
+            s.askToOpen(a)
+            s.say(LiveEvent.Sound(ByteArray(2)))
+            assertTrue(a.until { it?.phase == Phase.SPEAKING }!!.attentive)
+            s.say(LiveEvent.TurnDone)
+        }
+    }
+
+    @Test
+    fun `a stop phrase ends it at once, unless it is part of an answer`() {
+        run { a, s, v, _ ->
+            s.answers(a, "Hello.")
+            s.say(LiveEvent.Heard(" OK, thank"), LiveEvent.Heard(" you."))
+            withTimeout(500) { a.talk.first { it == null } }
+            assertEquals(1, v.played.value)
+        }
+        run { a, s, _, _ ->
+            s.answers(a, "Hello.")
+            s.say(LiveEvent.Heard("OK, and tomorrow?"), LiveEvent.Said("Rain."))
+            assertEquals("OK, and tomorrow?", a.until { it?.said == "Rain." }!!.heard)
+        }
+        run { a, s, _, _ ->
+            s.answers(a, "Shall I turn it off?")
+            s.say(LiveEvent.Heard("OK"), LiveEvent.Said("Done."), LiveEvent.Sound(ByteArray(2)))
+            s.say(LiveEvent.TurnDone)
+            a.until { it?.said == "Done." && it.phase == Phase.LISTENING }
+        }
+    }
+
+    @Test
+    fun `a new conversation knows the last one`() {
+        val memory = Memory()
+        val given = mutableListOf<String>()
+        repeat(2) {
+            run(memory = memory, opened = { given += it }) { a, s, _, _ -> s.answers(a, "Hello.") }
+        }
+        assertFalse("You: Hello." in given[0])
+        assertTrue("They: Hi\nYou: Hello." in given[1])
+    }
+
     @Test
     fun `speech keeps it listening, and short noises do not`() {
-        fun pcm(level: Int) =
-            ByteArray(3_200) { if (it % 2 == 0) level.toByte() else (level shr 8).toByte() }
         suspend fun lasts(
             session: FakeSession,
             microphone: Channel<ByteArray>,
