@@ -92,6 +92,8 @@ sealed interface Detail {
 
     data object GeminiKey : Detail
 
+    data object Voices : Detail
+
     data class Settings(val section: SettingsSection = SettingsSection.APPEARANCE) : Detail
 }
 

@@ -31,6 +31,8 @@ import net.ruippeixotog.metaportalhome.core.Protection
 import net.ruippeixotog.metaportalhome.core.Sun
 import net.ruippeixotog.metaportalhome.core.Token
 import net.ruippeixotog.metaportalhome.core.TokenStore
+import net.ruippeixotog.metaportalhome.core.assistant.Accent
+import net.ruippeixotog.metaportalhome.core.assistant.Voices
 import net.ruippeixotog.metaportalhome.core.json
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -173,6 +175,27 @@ class Settings(context: Context) {
     fun setFollowUps(value: Boolean) {
         followUps.value = value
         save { putBoolean("follow_ups", value) }
+    }
+
+    /** The assistant's voice chosen on this device, or null for the layout's own. */
+    val voice = MutableStateFlow(prefs.getString("voice", null)?.takeIf { it in Voices.all })
+
+    fun setVoice(value: String) {
+        voice.value = value
+        save { putString("voice", value) }
+    }
+
+    /** The assistant's accent chosen on this device, or null for the layout's own. */
+    val accent =
+        MutableStateFlow(
+            prefs.getString("accent", null)?.let { name ->
+                Accent.entries.find { it.name == name }
+            },
+        )
+
+    fun setAccent(value: Accent) {
+        accent.value = value
+        save { putString("accent", value.name) }
     }
 
     /**

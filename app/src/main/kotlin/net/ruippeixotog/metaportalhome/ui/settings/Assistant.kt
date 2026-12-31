@@ -1,16 +1,24 @@
 package net.ruippeixotog.metaportalhome.ui.settings
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import net.ruippeixotog.metaportalhome.Ears
 import net.ruippeixotog.metaportalhome.Settings
+import net.ruippeixotog.metaportalhome.core.assistant.Accent
+import net.ruippeixotog.metaportalhome.core.assistant.Voices
 import net.ruippeixotog.metaportalhome.ui.*
 
 private fun either(words: List<String>) = words.joinToString(" or ") { "“$it”" }
+
+private val accents = Accent.entries.map { it.title to it }
+
+private fun voiceTitle(name: String) = "$name, ${Voices.all[name]}"
 
 /** Why the wake phrase isn't being heard although it is on, or null. */
 @Composable
@@ -58,6 +66,7 @@ internal fun AssistantSettings(settings: Settings) {
     val allowed by assistant.hearing.allowed.collectAsState()
     val ears by assistant.hearing.ears.collectAsState()
     val houseFull by engine.assistantTools.houseFull.collectAsState()
+    val speech = assistant.speech
     val phrases = engine.config.assistant.wakePhrases
     val fromLayout = engine.config.assistant.geminiKey.isNotEmpty()
     val ready = entered != null || fromLayout
@@ -86,6 +95,10 @@ internal fun AssistantSettings(settings: Settings) {
         ) {
             Toggle(followUps, "Keep listening after an answer", settings::setFollowUps)
         }
+        Setting("Voice", voiceTitle(speech.voice)) { Pill("Change") { open(Detail.Voices) } }
+        Group("English accent", "A new voice or accent starts with the next conversation") {
+            Choice(accents, { it == speech.accent }, settings::setAccent)
+        }
         houseFull?.let {
             Setting(
                 "Devices it can control",
@@ -111,6 +124,30 @@ internal fun AssistantSettings(settings: Settings) {
             chosen = !ready,
         ) {
             if (entered == null) open(Detail.GeminiKey) else assistant.key.set("")
+        }
+    }
+}
+
+/** Every voice to choose from. Choosing one goes back to the settings. */
+@Composable
+internal fun VoicesDetail(settings: Settings) {
+    val chosen = LocalAssistant.current.speech.voice
+    val open = LocalOpen.current
+    Column(Modifier.width(920.dp)) {
+        Heading("Voice", "You can listen to them at aistudio.google.com/live")
+        Column(
+            Modifier.verticalScroll(rememberScrollState()),
+            Arrangement.spacedBy(20.dp),
+        ) {
+            listOf("Female" to Voices.female, "Male" to Voices.male).forEach { (title, voices) ->
+                Column {
+                    Words(title, Type.label, soft, Modifier.padding(bottom = 10.dp))
+                    Choice(voices.keys.map { voiceTitle(it) to it }, { it == chosen }) {
+                        settings.setVoice(it)
+                        open(Detail.Settings(SettingsSection.ASSISTANT))
+                    }
+                }
+            }
         }
     }
 }

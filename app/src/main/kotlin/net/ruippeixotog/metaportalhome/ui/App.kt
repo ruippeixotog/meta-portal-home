@@ -44,6 +44,7 @@ import net.ruippeixotog.metaportalhome.core.Guard
 import net.ruippeixotog.metaportalhome.core.PageConfig
 import net.ruippeixotog.metaportalhome.core.Sun
 import net.ruippeixotog.metaportalhome.core.ThemeMode
+import net.ruippeixotog.metaportalhome.core.assistant.Speech
 import net.ruippeixotog.metaportalhome.ui.settings.SettingsSection
 import net.ruippeixotog.metaportalhome.ui.widgets.Widget
 
@@ -168,6 +169,12 @@ fun App(
     val entered by geminiKey.value.collectAsState()
     val key = entered ?: config.assistant.geminiKey.ifEmpty { null }
     val wake by settings.wake.collectAsState()
+    val voice by settings.voice.collectAsState()
+    val accent by settings.accent.collectAsState()
+    val speech by
+        rememberUpdatedState(
+            Speech(voice ?: config.assistant.voice, accent ?: config.assistant.accent),
+        )
     val allowed by hearing.allowed.collectAsState()
     val ears by hearing.ears.collectAsState()
     LaunchedEffect(engine, key, wake, allowed, inFront, locked) {
@@ -177,6 +184,7 @@ fun App(
                 config.assistant,
                 wake,
                 settings.followUps::value,
+                { speech },
                 engine.assistantTools::all,
             )
     }
@@ -199,7 +207,9 @@ fun App(
         LocalGuard provides guard,
         LocalSight provides sight,
         LocalAssistant provides
-            remember(hearing, geminiKey) { AssistantControls(hearing, geminiKey, askPermission) },
+            remember(hearing, geminiKey, speech) {
+                AssistantControls(hearing, geminiKey, speech, askPermission)
+            },
         LocalOpen provides { detail = it },
         LocalSignIn provides { key -> engine.login.start(key, open = browse) },
         LocalDensity provides Density(density.density * scale, density.fontScale),

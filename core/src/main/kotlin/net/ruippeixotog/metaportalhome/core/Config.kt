@@ -7,6 +7,8 @@ import com.charleskorn.kaml.YamlException
 import java.time.LocalTime
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import net.ruippeixotog.metaportalhome.core.assistant.Accent
+import net.ruippeixotog.metaportalhome.core.assistant.Voices
 import net.ruippeixotog.metaportalhome.core.assistant.WakePhrases
 import net.ruippeixotog.metaportalhome.core.assistant.tools.HomeRisk
 import net.ruippeixotog.metaportalhome.core.sources.GoogleCalendar
@@ -110,6 +112,7 @@ enum class AccountType {
  * let [model] search. Both must be models of the Gemini Live API. [approval] is how risky actions
  * are approved, except on the kinds of device in [approvalOverrides], which are named as in Home
  * Assistant. [defaultAccounts] are the keys of the sources to use when a request doesn't say whose.
+ * [voice] is one of the [Voices], and [accent] is how it speaks English.
  */
 @Serializable
 data class AssistantConfig(
@@ -123,6 +126,8 @@ data class AssistantConfig(
     val approval: Approval = Approval.TOUCH,
     @SerialName("approval_overrides") val approvalOverrides: Map<String, Approval> = emptyMap(),
     @SerialName("default_accounts") val defaultAccounts: Map<AccountType, String> = emptyMap(),
+    val voice: String = "Zephyr",
+    val accent: Accent = Accent.BRITISH,
 ) {
     /**
      * How to approve an action on some [kinds] of device: by touch if any of them needs it. An
@@ -509,6 +514,8 @@ object ConfigParser {
             if (!model.matches(Regex("[\\w.-]+")))
                 fail("assistant.$key: '$model' is not a model's name, such as gemini-4-live")
         }
+        if (config.assistant.voice !in Voices.all)
+            fail("assistant.voice: '${config.assistant.voice}' is not a voice, such as Kore")
         for (kind in config.assistant.approvalOverrides.keys) {
             if (!kind.matches(Regex("[a-z_]+")))
                 fail("assistant.approval_overrides: '$kind' is not a kind of device, such as lock")

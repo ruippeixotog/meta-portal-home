@@ -42,11 +42,17 @@ import kotlinx.coroutines.launch
 import net.ruippeixotog.metaportalhome.GeminiKey
 import net.ruippeixotog.metaportalhome.Hearing
 import net.ruippeixotog.metaportalhome.core.assistant.Phase
+import net.ruippeixotog.metaportalhome.core.assistant.Speech
 import net.ruippeixotog.metaportalhome.core.assistant.Talk
 import net.ruippeixotog.metaportalhome.core.assistant.tools.Card
 
 /** The voice assistant's parts that the screen needs. */
-class AssistantControls(val hearing: Hearing, val key: GeminiKey, val askPermission: () -> Unit)
+class AssistantControls(
+    val hearing: Hearing,
+    val key: GeminiKey,
+    val speech: Speech,
+    val askPermission: () -> Unit,
+)
 
 val LocalAssistant = staticCompositionLocalOf<AssistantControls> { error("No assistant") }
 

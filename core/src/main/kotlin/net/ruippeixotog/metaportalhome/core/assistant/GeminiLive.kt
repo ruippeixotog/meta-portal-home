@@ -97,16 +97,16 @@ class GeminiLive(
     @Volatile private var searchAgainAt = 0L
 
     /** Returns a conversation that is ready to listen, or throws [LiveProblem]. */
-    suspend fun open(instructions: String, tools: List<Tool>): LiveSession {
+    suspend fun open(instructions: String, tools: List<Tool>, speech: Speech): LiveSession {
         if (System.currentTimeMillis() >= searchAgainAt)
             try {
-                return ready(Connection(setup(model, instructions, tools, search = true)))
+                return ready(Connection(setup(model, instructions, tools, search = true, speech)))
             } catch (e: LiveProblem) {
                 if (e.message != LIMIT && e.message != ENDED) throw e
             }
         return ready(
                 Connection(
-                    setup(model, instructions, tools + searchTool, search = false),
+                    setup(model, instructions, tools + searchTool, search = false, speech),
                     listOf(searchTool),
                 ),
             )
@@ -286,42 +286,57 @@ class GeminiLive(
                 else -> ENDED
             }
 
-        fun setup(model: String, instructions: String, tools: List<Tool>, search: Boolean) =
-            buildJsonObject {
-                putJsonObject("setup") {
-                    put("model", "models/$model")
-                    putJsonObject("generationConfig") {
-                        putJsonArray("responseModalities") { add(JsonPrimitive("AUDIO")) }
-                    }
-                    putJsonObject("systemInstruction") {
-                        putJsonArray("parts") { addJsonObject { put("text", instructions) } }
-                    }
-                    putJsonArray("tools") {
-                        if (search) addJsonObject { putJsonObject("googleSearch") {} }
-                        if (tools.isNotEmpty())
-                            addJsonObject {
-                                putJsonArray("functionDeclarations") {
-                                    tools.forEach { t ->
-                                        // Blocking makes the spoken answer wait for the result.
-                                        addJsonObject {
-                                            put("name", t.name)
-                                            put("description", t.description)
-                                            t.parameters?.let { put("parameters", it) }
-                                            put("behavior", "BLOCKING")
-                                        }
+        /** The first message of a conversation. Without [speech], Gemini chooses how it sounds. */
+        fun setup(
+            model: String,
+            instructions: String,
+            tools: List<Tool>,
+            search: Boolean,
+            speech: Speech? = null,
+        ) = buildJsonObject {
+            putJsonObject("setup") {
+                put("model", "models/$model")
+                putJsonObject("generationConfig") {
+                    putJsonArray("responseModalities") { add(JsonPrimitive("AUDIO")) }
+                    if (speech != null)
+                        putJsonObject("speechConfig") {
+                            put("languageCode", speech.accent.language)
+                            putJsonObject("voiceConfig") {
+                                putJsonObject("prebuiltVoiceConfig") {
+                                    put("voiceName", speech.voice)
+                                }
+                            }
+                        }
+                }
+                putJsonObject("systemInstruction") {
+                    putJsonArray("parts") { addJsonObject { put("text", instructions) } }
+                }
+                putJsonArray("tools") {
+                    if (search) addJsonObject { putJsonObject("googleSearch") {} }
+                    if (tools.isNotEmpty())
+                        addJsonObject {
+                            putJsonArray("functionDeclarations") {
+                                tools.forEach { t ->
+                                    // Blocking makes the spoken answer wait for the result.
+                                    addJsonObject {
+                                        put("name", t.name)
+                                        put("description", t.description)
+                                        t.parameters?.let { put("parameters", it) }
+                                        put("behavior", "BLOCKING")
                                     }
                                 }
                             }
-                    }
-                    putJsonObject("inputAudioTranscription") {}
-                    putJsonObject("outputAudioTranscription") {}
-                    putJsonObject("realtimeInputConfig") {
-                        putJsonObject("automaticActivityDetection") {
-                            put("silenceDurationMs", END_OF_SPEECH_MS)
                         }
+                }
+                putJsonObject("inputAudioTranscription") {}
+                putJsonObject("outputAudioTranscription") {}
+                putJsonObject("realtimeInputConfig") {
+                    putJsonObject("automaticActivityDetection") {
+                        put("silenceDurationMs", END_OF_SPEECH_MS)
                     }
                 }
             }
+        }
 
         /** What one message from the server says, in the order it should be handled. */
         fun parse(message: String): List<LiveEvent> = buildList {

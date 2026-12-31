@@ -151,6 +151,8 @@ The last three are lists of names from `sources`, such as `next_event: [calendar
 | `approval` | `touch` | How to approve risky actions: `touch` takes only a press on the screen, and `voice` takes a spoken yes too. See [Approve risky actions](#approve-risky-actions) |
 | `approval_overrides` | None | The same, for some kinds of device, such as `{lock: touch}` |
 | `default_accounts` | None | The source to use for each type of account, when you don't say whose. See [Share it between people](#share-it-between-people) |
+| `voice` | `Zephyr` | The voice it speaks with, by its name in Settings. A choice made there wins |
+| `accent` | `british` | Its accent in English: `british`, `american`, `australian` or `indian`. A choice made in Settings on the device wins |
 
 ### Sources
 
@@ -441,6 +443,18 @@ The assistant goes by what you say, as it doesn't recognise voices:
 
 Anyone who talks to the Portal can ask about any of the accounts.
 
+### Choose its voice
+
+Choose one of Gemini's 30 voices under **Settings → Voice assistant → Voice**, and its accent under **English accent**. You can [listen to the voices](https://docs.cloud.google.com/text-to-speech/docs/chirp3-hd) on Google's site. A change starts with the next conversation.
+
+The accent is for English only. The assistant answers other languages as they are spoken in the Portal's time zone, or as you speak them.
+
+To set both in the layout file:
+
+```yaml
+assistant: {gemini_key: "…", voice: Sulafat, accent: british}
+```
+
 ### Choose the wake phrases
 
 ```yaml
@@ -487,6 +501,7 @@ The sections are on the left. Under each name is its current state, in red when 
 | Accounts | Each source that needs a sign-in | Shows its state, with **Sign in** and **Sign out** |
 | Voice assistant | "Hey Portal" | Turns listening for the wake phrase on and off. It appears once there is a key |
 | | Keep listening after an answer | Lets you ask something else without the wake phrase. See [Go on after an answer](#go-on-after-an-answer) |
+| | Voice, English accent | How the assistant sounds. See [Choose its voice](#choose-its-voice) |
 | | Gemini key | Takes the key, or removes it. See [Set up the voice assistant](#set-up-the-voice-assistant) |
 | Sleep | Show the clock after | How long without a touch until the idle clock, or never. Overrides `idle.after` in the layout on this device |
 | | Wake when somebody comes near | Shows the dashboard in place of the clock while somebody is near. See [Wake it when somebody comes near](#wake-it-when-somebody-comes-near) |

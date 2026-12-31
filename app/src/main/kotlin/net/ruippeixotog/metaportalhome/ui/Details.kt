@@ -41,6 +41,7 @@ fun DetailBody(
         is Detail.SignInForm -> SignInFormDetail(detail.name)
         is Detail.SignInPage -> SignInPageDetail(detail.page)
         Detail.GeminiKey -> GeminiKeyDetail()
+        Detail.Voices -> VoicesDetail(settings)
         is Detail.Settings ->
             SettingsDetail(detail.section, settings, layout, background, sun, idleAfter)
     }

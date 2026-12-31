@@ -155,7 +155,8 @@ data class Patience(
  * Holds one conversation at a time: listens, answers aloud and on the screen, and runs tools. With
  * [followUps], it listens for a while after each answer. Without, it does so only when it asked
  * something. Any of [stopPhrases] ends the conversation. A new one knows what was said in the last
- * [remember] minutes. [approval] tells how an action on some kinds of device can be approved.
+ * [remember] minutes. [approval] tells how an action on some kinds of device can be approved. Each
+ * conversation sounds as [speech] is when it starts.
  */
 class Assistant(
     private val voice: Voice,
@@ -167,7 +168,8 @@ class Assistant(
     private val remember: Int = 0,
     private val patience: Patience = Patience(),
     private val approval: (kinds: Set<String>) -> Approval = { Approval.TOUCH },
-    private val open: suspend (instructions: String, tools: List<Tool>) -> LiveSession,
+    private val speech: () -> Speech,
+    private val open: suspend (instructions: String, tools: List<Tool>, Speech) -> LiveSession,
 ) {
     /** Null when there is no conversation. */
     val talk = MutableStateFlow<Talk?>(null)
@@ -215,12 +217,19 @@ class Assistant(
     /** Returns what went wrong, or null after a normal end. */
     private suspend fun hold(microphone: ReceiveChannel<ByteArray>): String? = coroutineScope {
         val given = tools() + endTool + replyTool
+        val speech = speech()
         val session =
             try {
                 withTimeoutOrNull(patience.connect) {
                     open(
-                        instructions(ZonedDateTime.now(), phrases, memory.recent(remember)),
+                        instructions(
+                            ZonedDateTime.now(),
+                            phrases,
+                            speech.accent,
+                            memory.recent(remember),
+                        ),
                         given,
+                        speech,
                     )
                 } ?: return@coroutineScope GeminiLive.UNREACHABLE
             } catch (e: LiveProblem) {
@@ -699,11 +708,12 @@ class Assistant(
         fun instructions(
             now: ZonedDateTime,
             phrases: List<String>,
+            accent: Accent,
             recent: List<Exchange> = emptyList(),
         ) =
             """
             You are the voice assistant of a family's home, on a screen in a shared room. It is ${DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy, HH:mm", Locale.UK).format(now)} in ${now.zone.id}.
-            Always answer in the language of the last sentence you heard. If it is spoken differently across countries, speak it as in the country of this time zone, or as the person does.
+            Always answer in the language of the last sentence you heard. Speak ${accent.title} English. If another language is spoken differently across countries, speak it as in the country of this time zone, or as the person does.
             They call you with ${phrases.joinToString(" or ") { "\"$it\"" }}, which is left out of what you hear, except when they say it again. It may then sound like another word or a place, so ignore it. If you hear no request, wait for them to go on.
             Several people can be in the room. After your first answer you also hear them talk to each other, and the television. Respond only to what is clearly meant for you: a request you can help with, or a reply to what you asked. Anything else, or anything you are unsure about, gets no response at all: no words, no tools, and no mention that you heard it.
             Your answers are spoken, and also shown as text. Give the answer first, in one or two short sentences, with no lists or symbols. Say more only when asked to.

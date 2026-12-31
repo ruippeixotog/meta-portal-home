@@ -157,6 +157,21 @@ class PhraseConfigTest {
     }
 
     @Test
+    fun `voice and accent come from the layout`() {
+        fun AssistantConfig.speech() = Speech(voice, accent)
+        assertEquals(Speech("Zephyr", Accent.BRITISH), read("{gemini_key: k}").speech())
+        assertEquals(
+            Speech("Puck", Accent.INDIAN),
+            read("{voice: Puck, accent: indian}").speech(),
+        )
+        assertTrue(
+            "assistant.voice" in
+                kotlin.test.assertFailsWith<ConfigException> { read("{voice: Nobody}") }.message!!,
+        )
+        kotlin.test.assertFailsWith<ConfigException> { read("{accent: martian}") }
+    }
+
+    @Test
     fun `how to approve risky actions comes from the layout`() {
         val touch = Approval.TOUCH
         val voice = Approval.VOICE
@@ -458,7 +473,25 @@ class HomeToolsTest {
         }
 }
 
+private val speech = Speech("Kore", Accent.AUSTRALIAN)
+
 class GeminiLiveTest {
+    @Test
+    fun `a conversation has the chosen voice and accent, and a search has none`() {
+        fun speechConfig(speech: Speech?) =
+            GeminiLive.setup("talker", "Be brief", emptyList(), search = true, speech)
+                .obj("setup")
+                ?.obj("generationConfig")
+                ?.obj("speechConfig")
+        assertEquals<JsonElement?>(
+            json.parseToJsonElement(
+                """{"languageCode":"en-AU","voiceConfig":{"prebuiltVoiceConfig":{"voiceName":"Kore"}}}""",
+            ),
+            speechConfig(speech),
+        )
+        assertNull(speechConfig(null))
+    }
+
     @Test
     fun `messages are read in order`() {
         val events =
@@ -550,7 +583,9 @@ class GeminiLiveTest {
             assertTrue(
                 "key" in
                     kotlin.test
-                        .assertFailsWith<LiveProblem> { gemini.open("Be brief", listOf(endTool)) }
+                        .assertFailsWith<LiveProblem> {
+                            gemini.open("Be brief", listOf(endTool), speech)
+                        }
                         .message!!,
             )
             val request = server.takeRequest()
@@ -573,11 +608,11 @@ class GeminiLiveTest {
             },
         ) { gemini, server ->
             gemini
-                .open("Be brief", emptyList())
+                .open("Be brief", emptyList(), speech)
                 .also { assertEquals(listOf("search_web"), it.tools.map { t -> t.name }) }
                 .close()
             assertEquals(2, server.requestCount)
-            gemini.open("Be brief", emptyList()).close()
+            gemini.open("Be brief", emptyList(), speech).close()
             assertEquals(3, server.requestCount)
             assertEquals(
                 "Open? Yes.",
@@ -596,7 +631,7 @@ class GeminiLiveTest {
             else s.send("""{"setupComplete":{}}""")
         }) { gemini, _ ->
             gemini
-                .open("Be brief", emptyList())
+                .open("Be brief", emptyList(), speech)
                 .also { assertEquals(listOf("search_web"), it.tools.map { t -> t.name }) }
                 .close()
         }
@@ -612,7 +647,9 @@ class GeminiLiveTest {
             assertTrue(
                 "model" in
                     kotlin.test
-                        .assertFailsWith<LiveProblem> { gemini.open("Be brief", emptyList()) }
+                        .assertFailsWith<LiveProblem> {
+                            gemini.open("Be brief", emptyList(), speech)
+                        }
                         .message!!,
             )
             assertEquals(1, server.requestCount)
@@ -623,7 +660,7 @@ class GeminiLiveTest {
         withServer({ s, _, search ->
             if (search) s.close(1011, quota) else s.send("""{"setupComplete":{}}""")
         }) { gemini, _ ->
-            gemini.open("Be brief", emptyList()).close()
+            gemini.open("Be brief", emptyList(), speech).close()
             assertTrue(
                 "used up for today" in
                     gemini.searchTool
@@ -640,7 +677,9 @@ class GeminiLiveTest {
             assertTrue(
                 "limit" in
                     kotlin.test
-                        .assertFailsWith<LiveProblem> { gemini.open("Be brief", emptyList()) }
+                        .assertFailsWith<LiveProblem> {
+                            gemini.open("Be brief", emptyList(), speech)
+                        }
                         .message!!,
             )
         }
@@ -711,7 +750,7 @@ class ConversationTest {
         approval: (Set<String>) -> Approval = { Approval.VOICE },
         followUps: Boolean = true,
         memory: Memory = Memory(),
-        opened: (String) -> Unit = {},
+        opened: (String, Speech) -> Unit = { _, _ -> },
         block:
             suspend CoroutineScope.(
                 Assistant,
@@ -734,8 +773,9 @@ class ConversationTest {
                     remember = 5,
                     patience = quick,
                     approval = approval,
-                ) { instructions, _ ->
-                    opened(instructions)
+                    speech = { speech },
+                ) { instructions, _, speech ->
+                    opened(instructions, speech)
                     session
                 }
             val talk = launch { assistant.converse(microphone) }
@@ -749,6 +789,17 @@ class ConversationTest {
 
     private suspend fun Assistant.until(test: (Talk?) -> Boolean) =
         withTimeout(3_000) { talk.first(test) }
+
+    @Test
+    fun `a conversation starts with the chosen voice, and is told its accent`() {
+        val given = mutableListOf<Pair<String, Speech>>()
+        run(opened = { instructions, speech -> given += instructions to speech }) { _, s, _, _ ->
+            s.say(LiveEvent.Closed(null))
+        }
+        val (instructions, used) = given.single()
+        assertEquals(speech, used)
+        assertTrue("Speak Australian English" in instructions)
+    }
 
     @Test
     fun `what was said before the connection is sent, and the answer is shown and heard`() =
@@ -930,7 +981,10 @@ class ConversationTest {
         val memory = Memory()
         val given = mutableListOf<String>()
         repeat(2) {
-            run(memory = memory, opened = { given += it }) { a, s, _, _ -> s.answers(a, "Hello.") }
+            run(memory = memory, opened = { instructions, _ -> given += instructions }) { a, s, _, _
+                ->
+                s.answers(a, "Hello.")
+            }
         }
         assertFalse("You: Hello." in given[0])
         assertTrue("They: Hi\nYou: Hello." in given[1])

@@ -37,6 +37,7 @@ import net.ruippeixotog.metaportalhome.core.assistant.Assistant
 import net.ruippeixotog.metaportalhome.core.assistant.GeminiLive
 import net.ruippeixotog.metaportalhome.core.assistant.Memory
 import net.ruippeixotog.metaportalhome.core.assistant.SentenceStart
+import net.ruippeixotog.metaportalhome.core.assistant.Speech
 import net.ruippeixotog.metaportalhome.core.assistant.Talk
 import net.ruippeixotog.metaportalhome.core.assistant.WakePhrases
 import net.ruippeixotog.metaportalhome.core.assistant.tools.Tool
@@ -121,13 +122,15 @@ class Hearing(private val context: Context, private val http: OkHttpClient) {
 
     /**
      * Runs while the microphone may be used. Unless it should [wake] to a phrase, it opens only for
-     * conversations started by touch. [followUps] tells whether these go on after an answer.
+     * conversations started by touch. [followUps] tells whether these go on after an answer, and
+     * [speech] how the next one sounds.
      */
     suspend fun run(
         key: String,
         config: AssistantConfig,
         wake: Boolean,
         followUps: () -> Boolean,
+        speech: () -> Speech,
         tools: suspend () -> List<Tool>,
     ) = microphone.withLock {
         withContext(Dispatchers.IO) {
@@ -149,6 +152,7 @@ class Hearing(private val context: Context, private val http: OkHttpClient) {
                     memory,
                     config.remember,
                     approval = config::approvalOf,
+                    speech = speech,
                     open = gemini::open,
                 )
             current.value = assistant
