@@ -59,7 +59,7 @@ Every button takes its colours from a `Look`:
 | `Badge` | The icon of a widget, which shows whether it is on. Its icon is `soft` when off. It is pressable only where it switches the widget's own light |
 | `Toggle` | On and off. `amber` when on |
 | `Field` | A line of text to type. A `STRONG` button next to it does the same as the keyboard's Done |
-| `Slider` | An amount. `onDrag` follows the finger |
+| `Slider` | An amount. `onDrag` follows the finger. `steps` makes it stop only at some values |
 
 A button that can't be used yet stays in its place at `DISABLED` opacity.
 

@@ -38,12 +38,17 @@ import net.ruippeixotog.metaportalhome.core.sources.Music
 import net.ruippeixotog.metaportalhome.core.sources.MusicProblem
 import net.ruippeixotog.metaportalhome.core.sources.MusicSource
 import net.ruippeixotog.metaportalhome.core.sources.Playback
+import net.ruippeixotog.metaportalhome.core.sources.Speaker
 import net.ruippeixotog.metaportalhome.ui.*
 
 /** Why the last request for music failed, by its source. */
 private val problems = MutableStateFlow<Map<String, String>>(emptyMap())
 
 private fun Engine.music(source: String, request: suspend MusicSource.() -> Unit) = act {
+    attempt(source, request)
+}
+
+private suspend fun Engine.attempt(source: String, request: suspend MusicSource.() -> Unit) {
     val problem =
         try {
             source<MusicSource>(source).request()
@@ -509,16 +514,40 @@ internal fun MusicDetail(d: Detail.Music) {
             Modifier.padding(top = 6.dp),
             lines = 2,
         )
-        val volume = now?.speaker?.volume
-        if (volume != null) {
-            Words("Volume", Type.label, soft, Modifier.padding(top = 20.dp, bottom = 8.dp))
-            Slider(
-                volume / 100f,
-                "Volume",
-                Brush.horizontalGradient(listOf(p.good.copy(alpha = 0.55f), p.good)),
-            ) {
-                engine.music(d.source) { setVolume((it * 100).roundToInt()) }
-            }
+        now?.speaker?.let { key(it.id) { Volume(d.source, it) } }
+    }
+}
+
+/** The volume of a [speaker] that lets it be changed. The buttons move it by one level. */
+@Composable
+private fun Volume(source: String, speaker: Speaker) {
+    val engine = LocalEngine.current
+    val p = LocalPalette.current
+    val scale = speaker.scale
+    val (volume, ask) =
+        rememberAsked(speaker.volume) {
+            engine.actLive("$source/volume") { engine.attempt(source) { setVolume(it) } }
+        }
+    if (volume == null) return
+    Words("Volume", Type.label, soft, Modifier.padding(top = 20.dp, bottom = 8.dp))
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        IconButton(Icons.Rounded.Remove, "Quieter", size = 56.dp, look = Look.RAISED) {
+            ask { scale.step(it, -1) }
+        }
+        Slider(
+            volume / 100f,
+            "Volume",
+            Brush.horizontalGradient(listOf(p.good.copy(alpha = 0.55f), p.good)),
+            Modifier.weight(1f),
+            steps = scale.max,
+        ) { share ->
+            ask { (share * 100).roundToInt() }
+        }
+        IconButton(Icons.Rounded.Add, "Louder", size = 56.dp, look = Look.RAISED) {
+            ask { scale.step(it, 1) }
         }
     }
 }

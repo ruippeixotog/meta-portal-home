@@ -1,6 +1,7 @@
 package net.ruippeixotog.metaportalhome.core.sources
 
 import java.text.Normalizer
+import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.StateFlow
 
 /** Something that can be played, by its [uri]. */
@@ -21,8 +22,24 @@ enum class MusicKind {
     PLAYLIST,
 }
 
-/** A device that can play. [volume] goes from 0 to 100, and is null when it can't be changed. */
-data class Speaker(val id: String, val name: String, val volume: Int?)
+/** Turns a speaker's own volume levels, from 0 to [max], into percentages of [max] and back. */
+data class VolumeScale(val max: Int = 100) {
+    /** Levels above [max], set from elsewhere, count as 100%. */
+    fun percent(level: Int) = (level.coerceIn(0, max) * 100f / max).roundToInt()
+
+    fun level(percent: Int) = (percent.coerceIn(0, 100) * max / 100f).roundToInt()
+
+    /** The percentage some [levels] above or below another. */
+    fun step(percent: Int, levels: Int) = percent(level(percent) + levels)
+}
+
+/** A device that can play. [volume] is a percentage on its [scale], and null when it is fixed. */
+data class Speaker(
+    val id: String,
+    val name: String,
+    val volume: Int?,
+    val scale: VolumeScale = VolumeScale(),
+)
 
 /** What is playing or paused. [position] is in milliseconds, as it was [at] a system time. */
 data class Playback(

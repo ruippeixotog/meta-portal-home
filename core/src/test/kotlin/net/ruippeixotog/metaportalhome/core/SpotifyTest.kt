@@ -25,6 +25,7 @@ private val playing =
 internal fun spotify(
     now: String? = playing,
     speaker: String? = null,
+    maxVolumes: Map<String, Int> = emptyMap(),
     answer: (RecordedRequest) -> MockResponse? = { null },
     block: suspend (Spotify, List<String>, MemoryStore) -> Unit,
 ) = runBlocking {
@@ -81,6 +82,7 @@ internal fun spotify(
             http,
             Session(http, OAuthService.spotify("id"), "k", store),
             speaker,
+            maxVolumes,
             server.url("/").toString(),
         )
     val job = launch(Dispatchers.Default) { source.run() }
@@ -192,6 +194,47 @@ class SpotifyTest {
             ),
             seen,
         )
+    }
+
+    @Test
+    fun `keeps a speaker's volume within its limit`() =
+        spotify(maxVolumes = mapOf("living room" to 20)) { source, seen, _ ->
+            source.status.first { it == Status.ONLINE }
+            assertEquals(100, source.speaker?.volume)
+            assertEquals(100, source.speaker("Living room").volume)
+            for ((asked, sent, shown) in
+                listOf(Triple(50, 10, 50), Triple(52, 10, 50), Triple(120, 20, 100))) {
+                source.setVolume(asked)
+                assertEquals(
+                    "PUT me/player/volume?volume_percent=$sent&device_id=L {}",
+                    seen.last(),
+                )
+                assertEquals(shown, source.speaker?.volume)
+            }
+        }
+
+    @Test
+    fun `steps through every volume level of a speaker`() {
+        for (max in 1..100) {
+            val scale = VolumeScale(max)
+            for (level in 0..max) {
+                val percent = scale.percent(level)
+                assertEquals(level, scale.level(percent))
+                assertEquals(minOf(level + 1, max), scale.level(scale.step(percent, 1)))
+                assertEquals(maxOf(level - 1, 0), scale.level(scale.step(percent, -1)))
+            }
+        }
+    }
+
+    @Test
+    fun `volume limits must be from 1 to 100`() {
+        for (max in listOf(0, 101)) {
+            assertFailsWith<ConfigException> {
+                ConfigParser.parse(
+                    "sources: {m: {type: spotify, client_id: x, max_volume: {A: $max}}}\npages: [{title: A, widgets: []}]",
+                )
+            }
+        }
     }
 
     @Test

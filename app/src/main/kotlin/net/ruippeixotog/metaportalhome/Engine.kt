@@ -119,7 +119,8 @@ class Engine(
                 )
             }
             is SourceConfig.Spotify ->
-                if (config.demo) DemoMusic() else Spotify(http, login.session(key), source.speaker)
+                if (config.demo) DemoMusic()
+                else Spotify(http, login.session(key), source.speaker, source.maxVolume)
             is SourceConfig.Octopus ->
                 if (config.demo) DemoEnergy()
                 else Octopus(http, source.apiKey, source.accountNumber, source.tariff)

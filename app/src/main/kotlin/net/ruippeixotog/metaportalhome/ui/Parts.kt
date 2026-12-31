@@ -42,6 +42,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -79,6 +80,8 @@ import java.time.ZonedDateTime
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 
 val ink
     @Composable get() = LocalPalette.current.ink
@@ -376,8 +379,30 @@ fun rememberHeld(real: Float): Held {
 }
 
 /**
+ * A value as asked for on screen, and how to ask for another, given the present one. [send] passes
+ * it on to the device. It is shown until it becomes the [real] one, or for a few seconds when it
+ * never does.
+ */
+@Composable
+fun <T : Any> rememberAsked(
+    real: T?,
+    send: suspend (T) -> Unit,
+): Pair<T?, (change: (T) -> T) -> Unit> {
+    val now by rememberUpdatedState(real)
+    val pass by rememberUpdatedState(send)
+    var asked by remember { mutableStateOf<T?>(null) }
+    LaunchedEffect(asked) {
+        val value = asked ?: return@LaunchedEffect
+        pass(value)
+        withTimeoutOrNull(5_000) { snapshotFlow { now }.first { it == value } }
+        asked = null
+    }
+    return (asked ?: real) to { change -> (asked ?: now)?.let { asked = change(it) } }
+}
+
+/**
  * A thick horizontal slider. [onDrag] follows the finger and [onDone] gives the final value, both 0
- * to 1.
+ * to 1. With [steps], it only stops at that many places after 0.
  */
 @Composable
 fun Slider(
@@ -386,6 +411,7 @@ fun Slider(
     brush: Brush,
     modifier: Modifier = Modifier,
     filled: Boolean = true,
+    steps: Int? = null,
     onDrag: (Float) -> Unit = {},
     onDone: (Float) -> Unit,
 ) {
@@ -401,9 +427,12 @@ fun Slider(
             .clip(Shapes.block)
             .background(p.raised)
             .semantics { contentDescription = label }
-            .pointerInput(Unit) {
-                fun at(x: Float) =
-                    ((x - 12.dp.toPx()) / (size.width - 24.dp.toPx())).coerceIn(0f, 1f)
+            .pointerInput(steps) {
+                fun at(x: Float): Float {
+                    val share = ((x - 12.dp.toPx()) / (size.width - 24.dp.toPx())).coerceIn(0f, 1f)
+                    return if (steps == null) share
+                    else (share * steps).roundToInt() / steps.toFloat()
+                }
                 followFinger(
                     onDown = { held.drag(at(it)) },
                     onMove = {

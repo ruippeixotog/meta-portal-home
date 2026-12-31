@@ -38,6 +38,8 @@ class Spotify(
     private val session: Session,
     /** The name of the speaker to start on, when nothing has played yet. */
     private val first: String? = null,
+    /** The loudest that speakers may go, by their names, on Spotify's scale of 0 to 100. */
+    private val maxVolumes: Map<String, Int> = emptyMap(),
     private val base: String = "https://api.spotify.com",
 ) : MusicSource {
     override val status = MutableStateFlow(Status.CONNECTING)
@@ -104,11 +106,28 @@ class Spotify(
         }
     }
 
-    private suspend fun readPlayback() =
-        playback(
-            request("GET", "me/player", "additional_types" to "track,episode"),
-            System.currentTimeMillis(),
+    private suspend fun readPlayback(): Playback? {
+        val o = request("GET", "me/player", "additional_types" to "track,episode")
+        val item = o.obj("item") ?: return null
+        return Playback(
+            song = music(item) ?: return null,
+            playing = o.flag("is_playing"),
+            position = o.num("progress_ms")?.toLong() ?: 0,
+            length = item.num("duration_ms")?.toLong() ?: 0,
+            at = System.currentTimeMillis(),
+            speaker = o.obj("device")?.let(::speaker),
         )
+    }
+
+    /** Speakers that refuse requests are left out. */
+    private fun speaker(o: JsonObject): Speaker? {
+        if (o.flag("is_restricted")) return null
+        val name = o.str("name") ?: return null
+        val level = o.num("volume_percent")?.toInt()?.takeIf { o.str("supports_volume") != "false" }
+        val max = maxVolumes.entries.toList().named(name) { it.key }?.value
+        val scale = max?.let(::VolumeScale) ?: VolumeScale()
+        return Speaker(o.str("id") ?: return null, name, level?.let(scale::percent), scale)
+    }
 
     private suspend fun readPlaylists() =
         request("GET", "me/playlists", "limit" to "50").objects("items").mapNotNull(::music)
@@ -220,8 +239,9 @@ class Spotify(
         val speaker = target()
         if (speaker.volume == null)
             throw MusicProblem("${speaker.name}’s volume can’t be changed here")
-        command("PUT", "volume", speaker, null, "volume_percent" to "${percent.coerceIn(0, 100)}")
-        show { it.copy(speaker = it.speaker?.copy(volume = percent)) }
+        val level = speaker.scale.level(percent)
+        command("PUT", "volume", speaker, null, "volume_percent" to "$level")
+        show { it.copy(speaker = it.speaker?.copy(volume = speaker.scale.percent(level))) }
     }
 
     override suspend fun moveTo(speaker: Speaker) {
@@ -337,16 +357,6 @@ class Spotify(
 
         private fun art(o: JsonObject?) = o?.objects("images")?.firstOrNull()?.str("url")
 
-        /** Speakers that refuse requests are left out. */
-        fun speaker(o: JsonObject): Speaker? {
-            if (o.flag("is_restricted")) return null
-            return Speaker(
-                o.str("id") ?: return null,
-                o.str("name") ?: return null,
-                o.num("volume_percent")?.toInt()?.takeIf { o.str("supports_volume") != "false" },
-            )
-        }
-
         fun music(o: JsonObject): Music? {
             val album = o.obj("album")
             val show = o.obj("show")
@@ -391,18 +401,6 @@ class Spotify(
             val episode = music(latest) ?: return null
             return latest.str("release_date").orEmpty() to
                 episode.copy(by = show.str("name").orEmpty(), art = episode.art ?: art(show))
-        }
-
-        fun playback(o: JsonObject, at: Long): Playback? {
-            val item = o.obj("item") ?: return null
-            return Playback(
-                song = music(item) ?: return null,
-                playing = o.flag("is_playing"),
-                position = o.num("progress_ms")?.toLong() ?: 0,
-                length = item.num("duration_ms")?.toLong() ?: 0,
-                at = at,
-                speaker = o.obj("device")?.let(::speaker),
-            )
         }
     }
 }

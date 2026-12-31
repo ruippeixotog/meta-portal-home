@@ -187,8 +187,9 @@ sealed interface SourceConfig {
     }
 
     /**
-     * Music starts on [speaker] when nothing has played yet. [phonePage] is the address of a copy
-     * of `docs/sign-in.html`, for signing in on a phone.
+     * Music starts on [speaker] when nothing has played yet. [maxVolume] is the loudest that
+     * speakers may go, by their names. [phonePage] is the address of a copy of `docs/sign-in.html`,
+     * for signing in on a phone.
      */
     @Serializable
     @SerialName("spotify")
@@ -196,6 +197,7 @@ sealed interface SourceConfig {
         override val name: String? = null,
         @SerialName("client_id") val clientId: String = "",
         val speaker: String? = null,
+        @SerialName("max_volume") val maxVolume: Map<String, Int> = emptyMap(),
         @SerialName("phone_page") val phonePage: String? = null,
     ) : SourceConfig {
         override val title
@@ -585,9 +587,13 @@ object ConfigParser {
                 )
         }
         for ((key, source) in config.sources) {
-            val page = (source as? SourceConfig.Spotify)?.phonePage ?: continue
-            if (!page.matches(Regex("https://\\S+")))
-                fail("sources.$key.phone_page: '$page' must start with https://")
+            if (source !is SourceConfig.Spotify) continue
+            if (source.phonePage?.matches(Regex("https://\\S+")) == false)
+                fail("sources.$key.phone_page: '${source.phonePage}' must start with https://")
+            for ((speaker, max) in source.maxVolume) {
+                if (max !in 1..100)
+                    fail("sources.$key.max_volume: '$speaker' must be from 1 to 100")
+            }
         }
         for ((key, source) in config.sources) {
             if (source !is SourceConfig.Octopus) continue
