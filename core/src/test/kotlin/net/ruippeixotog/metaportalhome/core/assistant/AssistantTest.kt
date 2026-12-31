@@ -9,6 +9,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -701,6 +702,7 @@ class ConversationTest {
             problem = 50,
             pause = 200,
             transcript = 200,
+            echo = 300,
         )
 
     private fun run(
@@ -792,6 +794,34 @@ class ConversationTest {
 
     private fun pcm(level: Int) =
         ByteArray(3_200) { if (it % 2 == 0) level.toByte() else (level shr 8).toByte() }
+
+    @Test
+    fun `it doesn't hear itself start to speak, and hears the person right after`() =
+        run(
+            tools = listOf(Tool("wait", "") { _, _ -> awaitCancellation() }),
+        ) { a, s, _, mic ->
+            suspend fun hears(): Boolean {
+                val before = s.heard.size
+                mic.send(pcm(2_000))
+                while (s.heard.size == before) kotlinx.coroutines.delay(5)
+                return s.heard.last().any { it != 0.toByte() }
+            }
+            s.say(LiveEvent.Heard("Hi"))
+            a.until { it?.heard == "Hi" }
+            assertTrue(hears())
+            s.say(LiveEvent.Sound(ByteArray(2)))
+            a.until { it?.phase == Phase.SPEAKING }
+            assertFalse(hears())
+            s.say(LiveEvent.Call("1", "wait", args()))
+            a.until { it?.phase == Phase.THINKING }
+            assertFalse(hears())
+            kotlinx.coroutines.delay(350)
+            assertTrue(hears())
+            s.say(LiveEvent.Sound(ByteArray(2)), LiveEvent.TurnDone)
+            a.until { it?.phase == Phase.LISTENING }
+            assertTrue(hears())
+            s.say(LiveEvent.Closed(null))
+        }
 
     /** Has a question answered with [said], and waits until the answer was heard. */
     private suspend fun FakeSession.answers(

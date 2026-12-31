@@ -134,7 +134,8 @@ interface Voice {
 /**
  * How long a conversation waits, in milliseconds. [reply] is for the assistant to take up what was
  * heard after an answer, which may not have been meant for it. [pause] is the quiet after which the
- * person has finished speaking.
+ * person has finished speaking. [echo] is how long the microphone picks up the assistant's own
+ * voice when it starts to speak, until the device cancels it out.
  */
 data class Patience(
     val connect: Long = 10_000,
@@ -147,6 +148,7 @@ data class Patience(
     val transcript: Long = 2_000,
     val problem: Long = 6_000,
     val pause: Long = GeminiLive.END_OF_SPEECH_MS,
+    val echo: Long = 1_500,
 )
 
 /**
@@ -245,6 +247,9 @@ class Assistant(
         private var since = now()
         private var answered = false
 
+        /** When the assistant last started to speak. */
+        @Volatile private var voiced = 0L
+
         /** Set between the end of one turn and the assistant taking up what it hears next. */
         private var fresh = false
 
@@ -281,7 +286,7 @@ class Assistant(
         suspend fun run(microphone: ReceiveChannel<ByteArray>): String? {
             scope.launch {
                 for (pcm in microphone) {
-                    val attentive = talk.value?.attentive == true
+                    val attentive = talk.value?.attentive == true && !echoing()
                     if (attentive) ears.hear(pcm)
                     // Silence lets Gemini notice the end of a sentence that was cut short.
                     session.hear(if (attentive) pcm else ByteArray(pcm.size))
@@ -325,6 +330,10 @@ class Assistant(
             }
             return null
         }
+
+        /** Whether the microphone may be hearing the assistant itself. */
+        private fun echoing() =
+            talk.value?.phase != Phase.LISTENING && now() - voiced < patience.echo
 
         private fun handle(event: LiveEvent) {
             when (event) {
@@ -604,6 +613,7 @@ class Assistant(
         private fun phase(next: Phase) {
             if (talk.value?.phase == next) return
             since = now()
+            if (next == Phase.SPEAKING) voiced = since
             show { it.copy(phase = next) }
         }
 
