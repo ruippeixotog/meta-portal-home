@@ -27,6 +27,7 @@ import net.ruippeixotog.metaportalhome.core.sources.Entity
 import net.ruippeixotog.metaportalhome.core.sources.GoogleCalendar
 import net.ruippeixotog.metaportalhome.core.sources.HomeAssistant
 import net.ruippeixotog.metaportalhome.core.sources.OpenMeteo
+import net.ruippeixotog.metaportalhome.core.sources.Room
 import net.ruippeixotog.metaportalhome.core.sources.Sky
 import net.ruippeixotog.metaportalhome.core.sources.Status
 import net.ruippeixotog.metaportalhome.core.sources.StockRange
@@ -98,6 +99,12 @@ class ConfigTest {
         assertTrue(
             message(page("      - {type: clock, at: [0, 0], size: [4, 2], colour: red}\n"))
                 .startsWith("Line "),
+        )
+        assertTrue(
+            "'switch.twice' is not a vacuum" in
+                message(
+                    page(clock).replace("url:", "clean_twice: {switch.twice: vacuum.a}, url:"),
+                ),
         )
         message("not a dashboard")
         message("")
@@ -695,9 +702,17 @@ class HomeAssistantTest {
                                                     """{"entity_id":"$it"}"""
                                                 }
                                             webSocket.send(
-                                                """{"id":$id,"type":"result","success":true,"result":[$all]}""",
+                                                """{"id":$id,"type":"result","success":true,"result":[$all,{"entity_id":"vacuum.a","state":"docked","attributes":{"friendly_name":"Robot"}},{"entity_id":"vacuum.b","state":"idle"},{"entity_id":"switch.twice","state":"on"}]}""",
                                             )
                                         }
+                                        "config/entity_registry/get_entries" ->
+                                            webSocket.send(
+                                                """{"id":$id,"type":"result","success":true,"result":{"vacuum.a":{"options":{"vacuum":{"area_mapping":{"hall":["3","4"],"gone":["5"]}},"conversation":{"should_expose":true}}},"vacuum.b":{"options":{"conversation":{"should_expose":false}}}}}""",
+                                            )
+                                        "config/area_registry/list" ->
+                                            webSocket.send(
+                                                """{"id":$id,"type":"result","success":true,"result":[{"area_id":"hall","name":"Corridor"}]}""",
+                                            )
                                         "subscribe_entities" if "person." in text -> {
                                             val states =
                                                 o.strings("entity_ids").joinToString {
@@ -743,6 +758,7 @@ class HomeAssistantTest {
                 server.url("/").toString(),
                 Session(http, OAuthService.homeAssistant("http://x"), "h", store),
                 setOf("light.a"),
+                mapOf("vacuum.a" to "switch.twice"),
             )
         val job = launch(Dispatchers.Default) { home.run() }
         withContext(Dispatchers.Default) {
@@ -759,6 +775,14 @@ class HomeAssistantTest {
                 home.findPeople()
                 home.people.first { it.keys == setOf("person.a", "person.b") }
                 assertEquals(setOf("light.a"), home.states.value.keys)
+                val (robot, other) = home.vacuums()
+                assertEquals("Robot", robot.entity.name)
+                assertEquals(listOf(Room("hall", "Corridor", setOf("3", "4"))), robot.rooms)
+                assertEquals("on", robot.twice?.state)
+                assertTrue(robot.exposed)
+                assertEquals(emptyList(), other.rooms)
+                assertNull(other.twice)
+                assertFalse(other.exposed)
                 people -= "person.a"
                 home.call(
                     "light",

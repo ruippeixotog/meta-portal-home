@@ -16,22 +16,30 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.addJsonObject
+import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import net.ruippeixotog.metaportalhome.core.DashboardConfig
 import net.ruippeixotog.metaportalhome.core.Point
+import net.ruippeixotog.metaportalhome.core.SourceConfig
 import net.ruippeixotog.metaportalhome.core.WidgetConfig
 import net.ruippeixotog.metaportalhome.core.text
 
 /** Sample data for every widget in a dashboard, which answers to its controls. */
 class DemoHome(config: DashboardConfig, private val zone: ZoneId = ZoneId.systemDefault()) :
     HomeSource {
+    private val cleanTwice =
+        config.sources.values
+            .filterIsInstance<SourceConfig.HomeAssistant>()
+            .flatMap { it.cleanTwice.toList() }
+            .toMap()
+
     override val status = MutableStateFlow(Status.ONLINE)
     override val states =
         MutableStateFlow(
-            config.widgets
-                .flatMap { w -> w.entities.mapIndexed { i, id -> sample(w, id, i) } }
+            (config.widgets.flatMap { w -> w.entities.mapIndexed { i, id -> sample(w, id, i) } } +
+                    cleanTwice.values.map { Entity(it, "off") })
                 .associateBy { it.id },
         )
     override val people =
@@ -43,6 +51,11 @@ class DemoHome(config: DashboardConfig, private val zone: ZoneId = ZoneId.system
         )
 
     override suspend fun findPeople() {}
+
+    override suspend fun vacuums() =
+        states.value.values
+            .filter { it.domain == "vacuum" }
+            .map { Vacuum(it, sampleRooms.map(SampleRoom::room), states.value[cleanTwice[it.id]]) }
 
     private fun sample(widget: WidgetConfig, id: String, index: Int): Entity =
         when (widget) {
@@ -121,6 +134,13 @@ class DemoHome(config: DashboardConfig, private val zone: ZoneId = ZoneId.system
                         put("supported_features", 0xFFFF)
                     },
                 )
+            is WidgetConfig.Vacuum ->
+                when (id) {
+                    widget.entity ->
+                        Entity(id, "docked", buildJsonObject { put("supported_features", 0xFFFF) })
+                    widget.map -> Entity(id, "2026", sampleMap)
+                    else -> Entity(id, "100", unit("%", "battery"))
+                }
             is WidgetConfig.EnergyRates ->
                 Entity(
                     id,
@@ -176,6 +196,11 @@ class DemoHome(config: DashboardConfig, private val zone: ZoneId = ZoneId.system
                     "toggle" -> if (e.isOn) "off" else "on"
                     "media_play_pause" -> if (e.state == "playing") "paused" else "playing"
                     "set_hvac_mode" -> data["hvac_mode"].text() ?: e.state
+                    "start",
+                    "clean_area" -> "cleaning"
+                    "pause" -> "paused"
+                    "stop" -> "idle"
+                    "return_to_base" -> "docked"
                     else -> e.state
                 }
             all +
@@ -204,6 +229,44 @@ class DemoHome(config: DashboardConfig, private val zone: ZoneId = ZoneId.system
     }
 
     override suspend fun image(path: String): ByteArray? = null
+}
+
+/** A rectangular room, by its left, top, right and bottom edges on a map of 100 by 80. */
+private class SampleRoom(val name: String, val edges: List<Int>) {
+    private val id = name.lowercase().replace(' ', '_')
+    val room = Room(id, name, setOf(id))
+
+    fun region() = buildJsonObject {
+        val (left, top, right, bottom) = edges
+        fun point(x: Int, y: Int) = buildJsonArray {
+            add(x)
+            add(y)
+        }
+        put("room_id", id)
+        put("name", name)
+        put("point", point((left + right) / 2, (top + bottom) / 2))
+        putJsonArray("outline") {
+            add(point(left, top))
+            add(point(right, top))
+            add(point(right, bottom))
+            add(point(left, bottom))
+        }
+    }
+}
+
+private val sampleRooms =
+    listOf(
+        SampleRoom("Living room", listOf(2, 2, 58, 46)),
+        SampleRoom("Kitchen", listOf(60, 2, 98, 32)),
+        SampleRoom("Hallway", listOf(60, 34, 98, 46)),
+        SampleRoom("Bedroom", listOf(2, 48, 64, 78)),
+        SampleRoom("Bathroom", listOf(66, 48, 98, 78)),
+    )
+
+private val sampleMap = buildJsonObject {
+    put("width", 100)
+    put("height", 80)
+    putJsonArray("regions") { sampleRooms.forEach { add(it.region()) } }
 }
 
 /** A day of electricity prices that are highest in the evening. */

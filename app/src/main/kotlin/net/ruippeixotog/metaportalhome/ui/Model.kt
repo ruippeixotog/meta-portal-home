@@ -65,6 +65,8 @@ sealed interface Detail {
 
     data class Media(val source: String, val entity: String, val name: String) : Detail
 
+    data class Vacuum(val widget: WidgetConfig.Vacuum) : Detail
+
     data class Music(val source: String) : Detail
 
     data class Weather(val source: String, val name: String) : Detail

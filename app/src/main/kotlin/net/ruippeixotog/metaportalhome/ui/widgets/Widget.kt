@@ -35,6 +35,7 @@ fun Widget(widget: WidgetConfig, modifier: Modifier) {
         is WidgetConfig.Sensors -> SensorsWidget(widget, modifier)
         is WidgetConfig.Climate -> ClimateWidget(widget, modifier)
         is WidgetConfig.Media -> MediaWidget(widget, modifier)
+        is WidgetConfig.Vacuum -> VacuumWidget(widget, modifier)
         is WidgetConfig.Action -> ActionWidget(widget, modifier)
         is WidgetConfig.EnergyRates -> RatesWidget(widget, modifier)
         is WidgetConfig.Calendar -> CalendarWidget(widget, modifier)

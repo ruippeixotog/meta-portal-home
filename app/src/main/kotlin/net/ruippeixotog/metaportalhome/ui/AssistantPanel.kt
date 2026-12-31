@@ -133,12 +133,12 @@ fun BoxScope.AssistantPanel(talk: Talk?, hearing: Hearing) {
                         lines = 2,
                     )
                     Row(Modifier.padding(top = 16.dp), Arrangement.spacedBy(12.dp)) {
-                        PanelButton("Yes", true) { hearing.approve(true) }
-                        PanelButton("No", false) { hearing.approve(false) }
+                        ActionButton("Yes", main = true) { hearing.approve(true) }
+                        ActionButton("No", back = p.card) { hearing.approve(false) }
                     }
                 }
                 if (shown.undo != null)
-                    PanelButton("Undo", false, Modifier.padding(top = 18.dp)) {
+                    ActionButton("Undo", Modifier.padding(top = 18.dp), back = p.card) {
                         scope.launch { hearing.undo() }
                     }
                 if (shown.undone) Words("Undone", Type.body, soft, Modifier.padding(top = 18.dp))
@@ -163,28 +163,6 @@ private fun Answer(text: String) {
     LaunchedEffect(scroll.maxValue) { scroll.animateScrollTo(scroll.maxValue) }
     Box(Modifier.padding(top = 6.dp).heightIn(max = 260.dp).verticalScroll(scroll)) {
         Words(text, type(28.sp, 500, 1.32f), lines = Int.MAX_VALUE)
-    }
-}
-
-@Composable
-private fun PanelButton(
-    text: String,
-    main: Boolean,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit,
-) {
-    val p = LocalPalette.current
-    Box(
-        modifier
-            .press(depth = 0.94f, onClick = onClick)
-            .clip(CircleShape)
-            .background(if (main) p.amber else p.card)
-            .heightIn(min = 56.dp)
-            .widthIn(min = 120.dp)
-            .padding(horizontal = 28.dp),
-        Alignment.Center,
-    ) {
-        Words(text, Type.title, if (main) DarkInk else p.ink)
     }
 }
 

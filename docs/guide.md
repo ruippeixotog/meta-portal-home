@@ -158,7 +158,7 @@ Widgets refer to a source by the name you give it. You can have several of the s
 
 | `type` | Keys |
 | --- | --- |
-| `homeassistant` | `url` (required), the address without a path, such as `http://192.168.1.10:8123`. `name`, shown on the sign-in cards |
+| `homeassistant` | `url` (required), the address without a path, such as `http://192.168.1.10:8123`. `name`, shown on the sign-in cards. `clean_twice`, for a [vacuum](#set-up-a-vacuum) that can go over the floor twice |
 | `google_calendar` | `client_id` and `client_secret`, from [Google Cloud](#connect-google-calendar). `name` |
 | `stocks` | `name` |
 | `open_meteo` | `latitude` and `longitude` (required), in degrees. South and west are negative. `name` |
@@ -193,6 +193,7 @@ All of them need `at` and `size`, and all but the clock need `source`. Where `na
 | `sensors` | One or more `sensor` or `binary_sensor` readings, with the last day's history if there is room | `title` (required), `items` (required, each with `entity` and an optional `name`) |
 | `climate` | A thermostat, with its target temperature | `entity` (required), `name` |
 | `media` | A TV or speaker | `entity` (required), `name` |
+| `vacuum` | A robot vacuum, with buttons to start, pause and send it back to its dock. Press the tile to pick rooms on its map | `entity` (required), `name`, `map` (an `image` of your home), `battery` (a battery sensor shown under the name). See [Set up a vacuum](#set-up-a-vacuum) |
 | `action` | A button that runs a scene, script or button | `entity` (required), `name`, `icon` |
 | `energy_rates` | Half-hourly electricity prices, with the cheapest two hours | `title` (`Electricity` by default), `limits`. See below |
 | `calendar` | Google Calendar events | `view`, `calendars`. See below |
@@ -222,6 +223,35 @@ The password goes only to Home Assistant and is not kept. The app stores a token
 Consider a separate, non-administrator user for the dashboard, as anyone near it can use it.
 
 `https` needs a certificate that Android trusts, such as one from Let's Encrypt. A self-signed certificate is refused.
+
+### Set up a vacuum
+
+Any vacuum in Home Assistant can be started, paused, stopped and sent back to its dock. To clean single rooms, tell Home Assistant which area each one is:
+
+1. In Home Assistant, create an area for every room the vacuum cleans, under **Settings → Areas, labels & zones**.
+2. Open the vacuum's entity, press the cog, and choose **Map vacuum segments to areas**. It is there only for vacuums that can clean by area.
+3. Give the widget the vacuum's map, if its integration has one:
+
+   ```yaml
+   {type: vacuum, source: home, entity: vacuum.robot, map: image.robot_map, battery: sensor.robot_battery, at: [0, 0], size: [3, 3]}
+   ```
+
+You can pick rooms on a map whose image has these attributes. Any other map is only a picture, with a button for each room beside it.
+
+| Attribute | Meaning |
+| --- | --- |
+| `width`, `height` | The size of the image, in pixels |
+| `regions` | A list with the `room_id`, `name`, `point` (where the name goes) and `outline` (a list of corners) of each room. Points are `[x, y]`, in pixels. `room_id` is the vacuum's ID for the room, as Home Assistant's segments have it |
+
+If the vacuum has a switch to go over everything twice, name it in the source. The widget then shows it, and the voice assistant can use it:
+
+```yaml
+sources:
+  home:
+    type: homeassistant
+    url: "http://192.168.1.10:8123"
+    clean_twice: {vacuum.robot: switch.robot_clean_twice}
+```
 
 ## Connect Google Calendar
 
@@ -366,6 +396,10 @@ At first the assistant knows only the devices on the dashboard. To add others, a
 2. Under **Settings → Voice assistants → Expose**, choose what it may use.
 
 Lights, switches, media, heating and lists change at once. Anything else, such as locks, covers, alarms and scripts, needs [your approval](#approve-risky-actions).
+
+### Clean with the vacuum
+
+Ask for what you want, such as "vacuum the bedroom and the hallway twice", "pause the vacuum" or "send it back". This works without a vacuum on the dashboard, for every one that Home Assistant exposes to voice assistants. It knows the rooms by the names of their areas. Rooms and cleaning twice need [some setup](#set-up-a-vacuum).
 
 ### Approve risky actions
 

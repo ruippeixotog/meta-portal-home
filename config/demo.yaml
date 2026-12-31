@@ -3,7 +3,7 @@ demo: true
 theme: auto
 
 sources:
-  home: {type: homeassistant, name: Home, url: "http://homeassistant.local:8123"}
+  home: {type: homeassistant, name: Home, url: "http://homeassistant.local:8123", clean_twice: {vacuum.robot: switch.robot_clean_twice}}
   calendar: {type: google_calendar}
   markets: {type: stocks}
   octopus: {type: octopus, tariff: E-1R-AGILE-24-10-01-C}
@@ -27,7 +27,8 @@ pages:
       - {type: light, source: home, entity: light.dining, name: Dining, at: [3, 0], size: [3, 4]}
       - {type: light, source: home, entity: light.bedroom, name: Bedroom, at: [0, 4], size: [3, 4]}
       - {type: climate, source: home, entity: climate.living, name: Living room, at: [6, 0], size: [3, 4]}
-      - {type: sensors, source: home, title: Bedroom, at: [3, 4], size: [6, 4], items: [{entity: sensor.bed_temperature, name: Temperature}, {entity: sensor.bed_humidity, name: Humidity}, {entity: binary_sensor.window, name: Window}]}
+      - {type: sensors, source: home, title: Bedroom, at: [3, 4], size: [3, 4], items: [{entity: sensor.bed_temperature, name: Temperature}, {entity: sensor.bed_humidity, name: Humidity}, {entity: binary_sensor.window, name: Window}]}
+      - {type: vacuum, source: home, entity: vacuum.robot, name: Robot, map: image.robot_map, battery: sensor.robot_battery, at: [6, 4], size: [3, 4]}
       - {type: switch, source: home, entity: switch.pc, name: Gaming PC, icon: computer, at: [9, 0], size: [3, 2]}
       - {type: switch, source: home, entity: switch.heater, name: Heater, icon: heater, at: [9, 2], size: [3, 2]}
       - {type: action, source: home, entity: scene.film, name: Film night, icon: movie, at: [9, 4], size: [3, 2]}

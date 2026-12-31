@@ -30,6 +30,7 @@ fun DetailBody(
         is Detail.Switch -> SwitchDetail(detail)
         is Detail.Climate -> ClimateDetail(detail)
         is Detail.Media -> MediaDetail(detail)
+        is Detail.Vacuum -> VacuumDetail(detail)
         is Detail.Music -> MusicDetail(detail)
         is Detail.Weather -> WeatherDetail(detail)
         is Detail.Rates -> RatesDetail(detail)

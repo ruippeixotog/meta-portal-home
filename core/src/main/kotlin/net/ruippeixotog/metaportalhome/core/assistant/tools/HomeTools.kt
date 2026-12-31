@@ -23,7 +23,7 @@ import okhttp3.Request
 /**
  * What the assistant can do in the house. Home Assistant's Model Context Protocol server gives the
  * list, and limits it to the devices exposed to voice assistants. Without that server, the
- * assistant gets the devices on the dashboard.
+ * assistant gets the devices on the dashboard. Vacuums are left to [vacuumTool].
  */
 class HomeTools(
     http: OkHttpClient,
@@ -64,7 +64,10 @@ class HomeTools(
             .mapNotNull { it.str("name") }
             .firstOrNull { HomeRisk.actionOf(it) == LIVE_CONTEXT }
             ?.let { runCatching { domains = domainsIn(text(request("tools/call", call(it)))) } }
-        return listed.mapNotNull(::toolOf).also { last = it }
+        return listed
+            .mapNotNull(::toolOf)
+            .filterNot { HomeRisk.actionOf(it.name).startsWith(VACUUM) }
+            .also { last = it }
     }
 
     private fun toolOf(t: JsonObject): Tool? {
@@ -135,6 +138,8 @@ class HomeTools(
 
     companion object {
         private const val LIVE_CONTEXT = "GetLiveContext"
+        /** How the names of the tools for vacuums start. */
+        private const val VACUUM = "HassVacuum"
 
         /**
          * Each device's kind by its lower-case name, from the text of Home Assistant's live

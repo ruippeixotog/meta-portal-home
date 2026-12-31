@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.TextAutoSize
@@ -282,6 +283,34 @@ fun Pill(
         Alignment.Center,
     ) {
         Words(text, Type.label, if (chosen) p.background else p.ink)
+    }
+}
+
+/** A large button for an action. The [main] one of a group stands out. */
+@Composable
+fun ActionButton(
+    text: String,
+    modifier: Modifier = Modifier,
+    icon: ImageVector? = null,
+    main: Boolean = false,
+    back: Color = LocalPalette.current.raised,
+    onClick: () -> Unit,
+) {
+    val p = LocalPalette.current
+    val front = if (main) DarkInk else p.ink
+    Row(
+        modifier
+            .press(depth = 0.94f, onClick = onClick)
+            .clip(CircleShape)
+            .background(if (main) p.amber else back)
+            .heightIn(min = 56.dp)
+            .widthIn(min = 120.dp)
+            .padding(horizontal = 24.dp),
+        Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+        Alignment.CenterVertically,
+    ) {
+        if (icon != null) Icon(icon, null, Modifier.size(26.dp), front)
+        Words(text, Type.title, front)
     }
 }
 

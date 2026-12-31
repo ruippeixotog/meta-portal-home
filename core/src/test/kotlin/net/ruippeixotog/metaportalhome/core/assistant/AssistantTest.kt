@@ -407,14 +407,15 @@ class HomeToolsTest {
         }
 
     @Test
-    fun `new tools are found, and kept while the server fails`() {
+    fun `new tools are found, without those for vacuums, and kept while the server fails`() {
         var names = listOf("light__HassLightSet")
+        val vacuum = "vacuum__HassVacuumStart"
         var code = 200
         withServer({
             MockResponse()
                 .setResponseCode(code)
                 .setBody(
-                    names.joinToString(",", """{"result":{"tools":[""", "]}}") {
+                    (names + vacuum).joinToString(",", """{"result":{"tools":[""", "]}}") {
                         """{"name":"$it"}"""
                     },
                 )

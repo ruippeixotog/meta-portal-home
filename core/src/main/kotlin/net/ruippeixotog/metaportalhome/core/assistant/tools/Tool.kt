@@ -75,3 +75,10 @@ fun field(type: String, description: String, options: Collection<String> = empty
         put("description", description)
         if (options.isNotEmpty()) putJsonArray("enum") { options.forEach { add(it) } }
     }
+
+/** Any number of [items]. */
+fun listField(description: String, items: JsonObject) = buildJsonObject {
+    put("type", "array")
+    put("description", description)
+    put("items", items)
+}

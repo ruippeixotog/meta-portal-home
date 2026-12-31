@@ -80,8 +80,14 @@ class Engine(
                 if (config.demo) DemoHome(config)
                 else {
                     val entities = config.widgetsOf<WidgetConfig>(key).flatMap { it.entities }
-                    val followed = entities.toSet() + HOUSE_ZONE
-                    HomeAssistant(http, source.url, login.session(key), followed)
+                    val followed = entities.toSet() + source.cleanTwice.values + HOUSE_ZONE
+                    HomeAssistant(
+                        http,
+                        source.url,
+                        login.session(key),
+                        followed,
+                        source.cleanTwice,
+                    )
                 }
             is SourceConfig.GoogleCalendar ->
                 if (config.demo) DemoCalendar()

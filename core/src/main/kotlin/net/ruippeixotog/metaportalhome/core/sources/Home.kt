@@ -20,6 +20,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -74,6 +75,9 @@ data class Entity(
 
     val number
         get() = state.toDoubleOrNull()
+
+    /** Whether it has a feature, as Home Assistant numbers those of its [domain]. */
+    fun can(feature: Int) = (attributes.num("supported_features")?.toInt() ?: 0) and feature != 0
 }
 
 /** Home Assistant, or something that behaves like it. */
@@ -85,6 +89,9 @@ interface HomeSource : Source {
 
     /** Looks for people added since the connection was made. */
     suspend fun findPeople()
+
+    /** The vacuums as they are now, whether or not they are in [states]. */
+    suspend fun vacuums(): List<Vacuum>
 
     suspend fun call(
         domain: String,
@@ -116,13 +123,15 @@ fun Entity.rates(): List<Rate> =
 
 /**
  * A Home Assistant server over its WebSocket API, following only [entities] and the people.
- * Reconnects for as long as [run] runs.
+ * [cleanTwice] gives the switch that makes each vacuum clean twice. Reconnects for as long as [run]
+ * runs.
  */
 class HomeAssistant(
     private val http: OkHttpClient,
     url: String,
     private val session: Session,
     private val entities: Set<String>,
+    private val cleanTwice: Map<String, String> = emptyMap(),
 ) : HomeSource {
     private val base = url.trimEnd('/')
     override val status =
@@ -237,19 +246,60 @@ class HomeAssistant(
     override suspend fun findPeople() = finding.withLock {
         try {
             val ws = socket ?: return@withLock
-            val all = request(buildJsonObject { put("type", "get_states") }) as? JsonArray
-            val found =
-                all.orEmpty()
-                    .mapNotNull { (it as? JsonObject)?.str("entity_id") }
-                    .filterTo(HashSet()) { it.startsWith("person.") }
+            val found = everything().filter { it.domain == "person" }.map { it.id }.toSet()
             people.update { old -> old.filterKeys { it in found } }
             val known = followed?.takeIf { it.first === ws }?.second.orEmpty()
             val new = found - known
             if (new.isEmpty()) return@withLock
             follow(new, people)
             followed = ws to known + new
-        } catch (_: IOException) {} catch (_: TimeoutCancellationException) {}
+        } catch (_: IOException) {}
     }
+
+    override suspend fun vacuums(): List<Vacuum> {
+        val all = everything().associateBy { it.id }
+        val found = all.values.filter { it.domain == "vacuum" }
+        if (found.isEmpty()) return emptyList()
+        val entries =
+            request(
+                buildJsonObject {
+                    put("type", "config/entity_registry/get_entries")
+                    putJsonArray("entity_ids") { found.forEach { add(it.id) } }
+                },
+            )
+                as? JsonObject
+        val areas =
+            list("config/area_registry/list").associate { it.str("area_id") to it.str("name") }
+        return found.map { vacuum ->
+            val options = entries?.obj(vacuum.id)?.obj("options")
+            val mapping = options?.obj("vacuum")?.obj("area_mapping") ?: emptyObject
+            Vacuum(
+                vacuum,
+                mapping.keys.mapNotNull { area ->
+                    areas[area]?.let { Room(area, it, mapping.strings(area).toSet()) }
+                },
+                all[cleanTwice[vacuum.id]],
+                options?.obj("conversation")?.str("should_expose") != "false",
+            )
+        }
+    }
+
+    /** Every entity as it is now. */
+    private suspend fun everything(): List<Entity> =
+        list("get_states").mapNotNull { o ->
+            Entity(
+                o.str("entity_id") ?: return@mapNotNull null,
+                o.str("state").orEmpty(),
+                o.obj("attributes") ?: emptyObject,
+                o.str("last_changed")?.let(::parseInstant) ?: Instant.now(),
+            )
+        }
+
+    /** The objects that a request without settings answers with. */
+    private suspend fun list(type: String): List<JsonObject> =
+        (request(buildJsonObject { put("type", type) }) as? JsonArray)
+            .orEmpty()
+            .filterIsInstance<JsonObject>()
 
     /** Keeps [into] up to date with the entities called [ids]. */
     private suspend fun follow(ids: Set<String>, into: MutableStateFlow<Map<String, Entity>>) {
@@ -304,7 +354,8 @@ class HomeAssistant(
         try {
             if (!ws.send(JsonObject(message + ("id" to JsonPrimitive(id))).toString()))
                 throw IOException("Not connected")
-            return withTimeout(15_000) { answer.await() }
+            return withTimeoutOrNull(15_000) { answer.await() }
+                ?: throw IOException("Home Assistant took too long to answer")
         } finally {
             pending.remove(id)
         }

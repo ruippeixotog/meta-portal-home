@@ -6,7 +6,7 @@ A home screen and widget dashboard for the Facebook (Meta) Portal. It brings tog
 
 ![The dashboard with the Miramar background at sunset](docs/images/miramar-sunset.jpg)
 
-- **Home Assistant:** lights, switches, sensors, thermostats, media players, scenes and scripts
+- **Home Assistant:** lights, switches, sensors, thermostats, media players, vacuums, scenes and scripts
 - **Weather:** now, by the hour and by the day, from Open-Meteo, with no account
 - **Google Calendar:** today, the next seven days, or a week in columns
 - **Stocks:** prices and charts, with no account

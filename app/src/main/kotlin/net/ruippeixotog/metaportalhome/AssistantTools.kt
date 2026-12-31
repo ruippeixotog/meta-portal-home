@@ -1,5 +1,6 @@
 package net.ruippeixotog.metaportalhome
 
+import java.io.IOException
 import java.time.Instant
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -18,6 +19,7 @@ import net.ruippeixotog.metaportalhome.core.assistant.tools.electricityTool
 import net.ruippeixotog.metaportalhome.core.assistant.tools.energyTools
 import net.ruippeixotog.metaportalhome.core.assistant.tools.locationTool
 import net.ruippeixotog.metaportalhome.core.assistant.tools.stocksTool
+import net.ruippeixotog.metaportalhome.core.assistant.tools.vacuumTool
 import net.ruippeixotog.metaportalhome.core.assistant.tools.weatherTool
 import net.ruippeixotog.metaportalhome.core.sources.CalendarEvent
 import net.ruippeixotog.metaportalhome.core.sources.CalendarSource
@@ -45,6 +47,9 @@ class AssistantTools(
     /** The house's tools as last read, or null until then. */
     @Volatile private var known: List<Tool>? = null
 
+    /** Controls the house's vacuums, as last read. */
+    @Volatile private var vacuum: Tool? = null
+
     /**
      * Whether the assistant has Home Assistant's own tools, or only the dashboard's devices. Null
      * until known, or without a Home Assistant.
@@ -53,6 +58,9 @@ class AssistantTools(
 
     /** Reads again what the assistant can do in the first Home Assistant. */
     suspend fun refresh() {
+        try {
+            vacuum = engine.houseSource?.let { vacuumTool(it) }
+        } catch (_: IOException) {}
         if (house == null) return
         known = house.load()
         houseFull.value = house.full
@@ -71,7 +79,7 @@ class AssistantTools(
     }
 
     private fun house(): List<Tool> =
-        engine.houseSource?.let { known ?: dashboardTools(it) }.orEmpty()
+        engine.houseSource?.let { known ?: dashboardTools(it) }.orEmpty() + listOfNotNull(vacuum)
 
     private fun location(): Tool? =
         if (engine.config.demo) null else locationTool { settings.place.value }

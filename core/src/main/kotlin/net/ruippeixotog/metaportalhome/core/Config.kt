@@ -150,7 +150,12 @@ sealed interface SourceConfig {
 
     @Serializable
     @SerialName("homeassistant")
-    data class HomeAssistant(override val name: String? = null, val url: String) : SourceConfig {
+    data class HomeAssistant(
+        override val name: String? = null,
+        val url: String,
+        /** The switch that makes each vacuum go over everything twice, by the vacuum's entity. */
+        @SerialName("clean_twice") val cleanTwice: Map<String, String> = emptyMap(),
+    ) : SourceConfig {
         override val title
             get() = listOfNotNull("Home Assistant", name).joinToString(" - ")
     }
@@ -360,6 +365,22 @@ sealed interface WidgetConfig {
             get() = listOf(entity)
     }
 
+    /** A robot vacuum. [map] is an image of the home, and [battery] a sensor with its charge. */
+    @Serializable
+    @SerialName("vacuum")
+    data class Vacuum(
+        override val at: List<Int>,
+        override val size: List<Int>,
+        override val source: String,
+        val entity: String,
+        val name: String? = null,
+        val map: String? = null,
+        val battery: String? = null,
+    ) : WidgetConfig {
+        override val entities
+            get() = listOfNotNull(entity, map, battery)
+    }
+
     /** A button that runs a scene, script or button entity. */
     @Serializable
     @SerialName("action")
@@ -508,13 +529,15 @@ object ConfigParser {
         }
         if (config.assistant.remember < 0) fail("assistant.remember: must be 0 or more minutes")
         for ((key, source) in config.sources) {
-            if (
-                source is SourceConfig.HomeAssistant &&
-                    !source.url.matches(Regex("https?://[^/\\s]+/?"))
-            )
+            if (source !is SourceConfig.HomeAssistant) continue
+            if (!source.url.matches(Regex("https?://[^/\\s]+/?")))
                 fail(
                     "sources.$key.url: '${source.url}' is not an address such as http://192.168.1.10:8123",
                 )
+            for (vacuum in source.cleanTwice.keys) {
+                if (!vacuum.startsWith("vacuum."))
+                    fail("sources.$key.clean_twice: '$vacuum' is not a vacuum")
+            }
         }
         for ((key, source) in config.sources) {
             if (

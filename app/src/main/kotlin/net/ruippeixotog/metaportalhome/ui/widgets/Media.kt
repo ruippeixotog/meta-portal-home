@@ -90,11 +90,9 @@ internal fun MediaDetail(d: Detail.Media) {
     fun send(service: String, vararg data: Pair<String, Any>) =
         engine.call(d.source, d.entity, service, *data)
     val art = rememberPicture(d.source, e.attributes.str("entity_picture"))
-    val features = e.attributes.num("supported_features")?.toLong() ?: 0
-    fun can(bit: Int) = features and bit.toLong() != 0L
     Column(Modifier.width(620.dp)) {
         Heading(d.name, e.status { if (it.isOn) hvacName(it.state) else "Off" }) {
-            if (can(128) || can(256)) PowerToggle(d.source, e, d.name)
+            if (e.can(128) || e.can(256)) PowerToggle(d.source, e, d.name)
         }
         if (e.isOn) {
             Row(
@@ -119,7 +117,7 @@ internal fun MediaDetail(d: Detail.Media) {
                 Arrangement.spacedBy(20.dp, Alignment.CenterHorizontally),
                 Alignment.CenterVertically,
             ) {
-                if (can(16))
+                if (e.can(16))
                     Badge(Icons.Rounded.SkipPrevious, "Previous", false, p.blue, 68.dp) {
                         send("media_previous_track")
                     }
@@ -132,7 +130,7 @@ internal fun MediaDetail(d: Detail.Media) {
                 ) {
                     send("media_play_pause")
                 }
-                if (can(32))
+                if (e.can(32))
                     Badge(Icons.Rounded.SkipNext, "Next", false, p.blue, 68.dp) {
                         send("media_next_track")
                     }
