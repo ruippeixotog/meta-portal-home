@@ -2,8 +2,8 @@ package net.ruippeixotog.metaportalhome.ui.settings
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -78,11 +78,9 @@ private fun Preview(view: Background, sun: Sun, chosen: Boolean, onClick: () -> 
         Box(
             Modifier.fillMaxWidth()
                 .aspectRatio(1.6f)
-                .clip(RoundedCornerShape(16.dp))
-                .background(if (chosen) p.amber else p.raised)
-                .padding(3.dp)
-                .clip(RoundedCornerShape(13.dp))
-                .background(p.background),
+                .clip(Shapes.small)
+                .background(p.background)
+                .border(3.dp, if (chosen) p.amber else p.track, Shapes.small),
         ) {
             picture?.let {
                 Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)

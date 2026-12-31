@@ -28,6 +28,42 @@ abstract class SpeechModel : DefaultTask() {
     }
 }
 
+/** Fails when the interface writes colours or corners as numbers, against `docs/design.md`. */
+abstract class CheckDesign : DefaultTask() {
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val sources: ConfigurableFileCollection
+    @get:OutputFile abstract val report: RegularFileProperty
+
+    @TaskAction
+    fun verify() {
+        val number = Regex("""\bColor\(0x|\bRoundedCornerShape\(""")
+        val found =
+            sources.files.sorted().flatMap { file ->
+                file.readLines().mapIndexedNotNull { i, line ->
+                    "${file.path}:${i + 1}: ${line.trim()}".takeIf { number in line }
+                }
+            }
+        report.get().asFile.writeText(found.joinToString("\n"))
+        check(found.isEmpty()) {
+            "Use the colours and shapes in Theme.kt, as docs/design.md says:\n" +
+                found.joinToString("\n")
+        }
+    }
+}
+
+val checkDesign =
+    tasks.register<CheckDesign>("checkDesign") {
+        sources.from(
+            fileTree("src/main/kotlin/net/ruippeixotog/metaportalhome/ui") {
+                exclude("Theme.kt", "WeatherArt.kt", "backgrounds/**")
+            },
+        )
+        report = layout.buildDirectory.file("reports/design.txt")
+    }
+
+tasks.named("preBuild") { dependsOn(checkDesign) }
+
 val speechModel =
     tasks.register<SpeechModel>("speechModel") {
         url = "https://alphacephei.com/vosk/models/vosk-model-small-en-us-0.15.zip"

@@ -4,7 +4,6 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
@@ -13,13 +12,13 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import net.ruippeixotog.metaportalhome.Layout
 import net.ruippeixotog.metaportalhome.Settings
 import net.ruippeixotog.metaportalhome.core.Background
@@ -62,7 +61,7 @@ internal fun SettingsDetail(
         Column(Modifier.width(256.dp).verticalScroll(rememberScrollState())) {
             Words(
                 "Settings",
-                type(30.sp, 600),
+                Type.heading,
                 modifier = Modifier.padding(start = 16.dp, bottom = 22.dp),
             )
             SettingsSection.entries.forEach {
@@ -104,7 +103,7 @@ private fun SectionTab(
     onClick: () -> Unit,
 ) {
     val p = LocalPalette.current
-    val back by animateColorAsState(if (chosen) p.raised else p.card, label = "section")
+    val back by animateColorAsState(if (chosen) p.raised else Color.Transparent, label = "section")
     Row(
         Modifier.fillMaxWidth()
             .semantics {
@@ -112,7 +111,7 @@ private fun SectionTab(
                 selected = chosen
             }
             .press(onClick = onClick)
-            .clip(RoundedCornerShape(22.dp))
+            .clip(Shapes.block)
             .background(back)
             .heightIn(min = 76.dp)
             .padding(horizontal = 16.dp),

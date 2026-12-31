@@ -76,7 +76,6 @@ internal fun rememberTarget(source: String, e: Entity?): Pair<Double?, (Int) -> 
 @Composable
 internal fun ClimateWidget(w: WidgetConfig.Climate, modifier: Modifier) {
     val open = LocalOpen.current
-    val p = LocalPalette.current
     val e = entity(w.source, w.entity)
     val name = w.name ?: e?.name ?: ""
     val (target, change) = rememberTarget(w.source, e)
@@ -92,10 +91,10 @@ internal fun ClimateWidget(w: WidgetConfig.Climate, modifier: Modifier) {
     val current = e?.attributes?.num("current_temperature")?.let { "Now ${amount(it)}°" }
     val goal = target?.let { amount(it) + "°" } ?: "—"
     val cooler: @Composable (Dp) -> Unit = {
-        Badge(Icons.Rounded.Remove, "Cooler", false, p.amber, it) { change(-1) }
+        IconButton(Icons.Rounded.Remove, "Cooler", size = it, look = Look.RAISED) { change(-1) }
     }
     val warmer: @Composable (Dp) -> Unit = {
-        Badge(Icons.Rounded.Add, "Warmer", false, p.amber, it) { change(1) }
+        IconButton(Icons.Rounded.Add, "Warmer", size = it, look = Look.RAISED) { change(1) }
     }
     Card(modifier, { open(Detail.Climate(w.source, w.entity, name)) }) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -216,7 +215,6 @@ private fun Dial(width: Dp, at: Float, color: Color, goal: String, current: Stri
 @Composable
 internal fun ClimateDetail(d: Detail.Climate) {
     val engine = LocalEngine.current
-    val p = LocalPalette.current
     val e = entity(d.source, d.entity) ?: return
     val (target, change) = rememberTarget(d.source, e)
     Column(Modifier.width(620.dp)) {
@@ -226,13 +224,15 @@ internal fun ClimateDetail(d: Detail.Climate) {
             Arrangement.SpaceBetween,
             Alignment.CenterVertically,
         ) {
-            Badge(Icons.Rounded.Remove, "Cooler", false, p.amber, 84.dp) { change(-1) }
+            IconButton(Icons.Rounded.Remove, "Cooler", size = 84.dp, look = Look.RAISED) {
+                change(-1)
+            }
             Words(
                 target?.let { amount(it) + "°" } ?: "—",
                 type(96.sp, 400, 1f),
                 climateColor(e).takeIf { e.state != "off" } ?: ink,
             )
-            Badge(Icons.Rounded.Add, "Warmer", false, p.amber, 84.dp) { change(1) }
+            IconButton(Icons.Rounded.Add, "Warmer", size = 84.dp, look = Look.RAISED) { change(1) }
         }
         Choices("Mode", e.attributes.strings("hvac_modes"), e.state) {
             engine.call(d.source, d.entity, "set_hvac_mode", "hvac_mode" to it)

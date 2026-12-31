@@ -3,7 +3,6 @@ package net.ruippeixotog.metaportalhome.ui.signin
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -43,15 +42,12 @@ private fun QrCode(text: String) {
                 .encode(text, BarcodeFormat.QR_CODE, 0, 0, mapOf(EncodeHintType.MARGIN to 0))
         }
     Canvas(
-        Modifier.size(230.dp)
-            .clip(RoundedCornerShape(24.dp))
-            .background(Color.White)
-            .padding(22.dp),
+        Modifier.size(230.dp).clip(Shapes.block).background(Color.White).padding(22.dp),
     ) {
         val cell = size.width / cells.width
         for (y in 0 until cells.height) for (x in 0 until cells.width) if (cells[x, y])
             drawRect(
-                Color(0xFF15191B),
+                DarkInk,
                 Offset(x * cell, y * cell),
                 Size(cell + 0.5f, cell + 0.5f),
             )

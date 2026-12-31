@@ -36,7 +36,7 @@ The app starts with sample data. The **[user guide](docs/guide.md)** covers writ
 | `core/` | The YAML format and its checks, sign-in, the data sources, the voice assistant's conversations, and how near people are. Plain Kotlin, without Android |
 | `app/` | The Portal app, in Jetpack Compose |
 | `config/` | The sample layout, packaged with the app |
-| `docs/` | The user guide |
+| `docs/` | The user guide, and the [design guide](docs/design.md) for widgets |
 | `private/` | Your own layouts. Ignored by Git |
 
 ```sh

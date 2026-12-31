@@ -42,7 +42,7 @@ private enum class ReadingSize(
 ) {
     LARGE(Type.number, Type.title, Type.label, 150.dp),
     MEDIUM(type(28.sp, 500, 1.05f), Type.body, Type.label, 112.dp),
-    SMALL(type(22.sp, 500, 1.05f), type(15.sp, 500), type(14.sp, 500)),
+    SMALL(type(22.sp, 500, 1.05f), type(15.sp, 500), Type.small),
     LINE(type(17.sp, 500, 1.05f), type(13.sp, 500, 1.05f), type(14.sp, 500, 1.05f), line = true),
 }
 

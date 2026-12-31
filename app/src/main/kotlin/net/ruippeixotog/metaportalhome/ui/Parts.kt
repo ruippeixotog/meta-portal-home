@@ -25,7 +25,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -41,6 +40,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithCache
@@ -163,7 +163,7 @@ fun Card(
                 if (onClick != null) Modifier.press(depth = 0.985f, onClick = onClick)
                 else Modifier,
             )
-            .clip(RoundedCornerShape(28.dp))
+            .clip(Shapes.card)
             .background(p.card.copy(alpha = if (p.dark) 0.84f else 0.82f))
             .edgePadding(padding),
         content = content,
@@ -171,8 +171,8 @@ fun Card(
 }
 
 /**
- * A round icon, or a dark one with an icon coloured [lit]. With [onClick] it is a control of its
- * own.
+ * A round icon that shows whether something is [on], or a dark one with an icon coloured [lit].
+ * With [onClick] it also switches it. Other round buttons are an [IconButton].
  */
 @Composable
 fun Badge(
@@ -187,10 +187,14 @@ fun Badge(
     val p = LocalPalette.current
     val back by
         animateColorAsState(
-            if (lit != null) Color(0xFF1B1A17) else if (on) tint else p.raised,
+            if (lit != null) DarkInk else if (on) tint else p.raised,
             label = "badge",
         )
-    val front by animateColorAsState(lit ?: if (on) DarkInk else p.soft, label = "badge icon")
+    val front by
+        animateColorAsState(
+            lit ?: if (on) DarkInk else if (onClick != null) p.ink else p.soft,
+            label = "badge icon",
+        )
     Box(
         (if (onClick != null) Modifier.press(depth = 0.88f, onClick = onClick) else Modifier)
             .size(size)
@@ -203,28 +207,29 @@ fun Badge(
     }
 }
 
-/** A round button with only an icon, on [back] when it has one. */
+/** A round button with only an icon. */
 @Composable
 fun IconButton(
     icon: ImageVector,
     label: String,
     modifier: Modifier = Modifier,
     size: Dp = 48.dp,
-    iconSize: Dp = 24.dp,
-    tint: Color = soft,
-    back: Color? = null,
+    look: Look = Look.BARE,
     onClick: () -> Unit,
-) =
+) {
+    val p = LocalPalette.current
     Box(
         modifier
             .press(depth = 0.88f, onClick = onClick)
             .size(size)
-            .then(if (back != null) Modifier.clip(CircleShape).background(back) else Modifier)
+            .clip(CircleShape)
+            .background(p.back(look))
             .semantics { contentDescription = label },
         Alignment.Center,
     ) {
-        Icon(icon, null, Modifier.size(iconSize), tint)
+        Icon(icon, null, Modifier.size(size * 0.5f), p.front(look))
     }
+}
 
 /** Where each of [colors] starts and ends when they share a space equally. */
 fun shares(colors: List<Long>, alpha: Float = 1f): Array<Pair<Float, Color>> =
@@ -259,32 +264,40 @@ fun Toggle(on: Boolean, label: String, onChange: (Boolean) -> Unit) {
             Modifier.offset { IntOffset((4.dp + 28.dp * at).roundToPx(), 4.dp.roundToPx()) }
                 .size(32.dp)
                 .clip(CircleShape)
-                .background(if (p.dark && !on) p.soft else Color(0xFFFFFEFB)),
+                .background(if (p.dark && !on) p.soft else Light.card),
         )
     }
 }
 
+/** A small button with words, and an [icon] when it has one. The [chosen] one stands out. */
 @Composable
 fun Pill(
     text: String,
     modifier: Modifier = Modifier,
     chosen: Boolean = false,
+    icon: ImageVector? = null,
     onClick: () -> Unit,
 ) {
     val p = LocalPalette.current
-    val back by animateColorAsState(if (chosen) p.ink else p.raised, label = "pill")
-    Box(
+    val look = if (chosen) Look.STRONG else Look.RAISED
+    val back by animateColorAsState(p.back(look), label = "pill")
+    Row(
         modifier
             .press(depth = 0.94f, onClick = onClick)
             .clip(CircleShape)
             .background(back)
             .heightIn(min = 48.dp)
             .padding(horizontal = 22.dp),
-        Alignment.Center,
+        Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+        Alignment.CenterVertically,
     ) {
-        Words(text, Type.label, if (chosen) p.background else p.ink)
+        if (icon != null) Icon(icon, null, Modifier.size(20.dp), p.front(look))
+        Words(text, Type.label, p.front(look), Modifier.weight(1f, fill = false), least = 13.sp)
     }
 }
+
+/** How opaque a control is while it can't be pressed. */
+const val DISABLED = 0.4f
 
 /** A large button for an action. The [main] one of a group stands out. */
 @Composable
@@ -293,16 +306,18 @@ fun ActionButton(
     modifier: Modifier = Modifier,
     icon: ImageVector? = null,
     main: Boolean = false,
-    back: Color = LocalPalette.current.raised,
+    enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
     val p = LocalPalette.current
-    val front = if (main) DarkInk else p.ink
+    val look = if (main) Look.MAIN else Look.RAISED
+    val front = p.front(look)
     Row(
         modifier
-            .press(depth = 0.94f, onClick = onClick)
+            .press(enabled, 0.94f, onClick)
+            .alpha(if (enabled) 1f else DISABLED)
             .clip(CircleShape)
-            .background(if (main) p.amber else back)
+            .background(p.back(look))
             .heightIn(min = 56.dp)
             .widthIn(min = 120.dp)
             .padding(horizontal = 24.dp),
@@ -376,7 +391,7 @@ fun Slider(
         modifier
             .fillMaxWidth()
             .height(64.dp)
-            .clip(RoundedCornerShape(24.dp))
+            .clip(Shapes.block)
             .background(p.raised)
             .semantics { contentDescription = label }
             .pointerInput(Unit) {
@@ -399,7 +414,7 @@ fun Slider(
         val x = 12.dp.toPx() + (size.width - 24.dp.toPx()) * shown
         if (filled) drawRect(brush, size = size.copy(width = x + 12.dp.toPx())) else drawRect(brush)
         drawLine(
-            if (filled) Color(0x99000000) else DarkInk,
+            if (filled) Color.Black.copy(alpha = 0.6f) else DarkInk,
             Offset(x, size.height * 0.3f),
             Offset(x, size.height * 0.7f),
             5.dp.toPx(),

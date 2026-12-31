@@ -7,7 +7,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
@@ -114,7 +113,7 @@ private fun ListView(
 private fun ChooseCalendars(w: WidgetConfig.Calendar, modifier: Modifier = Modifier) {
     val open = LocalOpen.current
     val key = LocalEngine.current.config.calendarKey(w)
-    IconButton(Icons.Rounded.Tune, "Choose calendars", modifier, 36.dp, 20.dp) {
+    IconButton(Icons.Rounded.Tune, "Choose calendars", modifier, 36.dp) {
         open(Detail.Calendars(key, w))
     }
 }
@@ -143,7 +142,7 @@ private fun AllDay(e: CalendarEvent, modifier: Modifier = Modifier) {
         modifier
             .press(depth = 0.94f) { open(Detail.Event(e)) }
             .clip(CircleShape)
-            .background(LocalPalette.current.raised.copy(alpha = 0.75f))
+            .background(LocalPalette.current.raised)
             .height(36.dp)
             .padding(horizontal = 13.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -161,7 +160,7 @@ private fun EventRow(e: CalendarEvent, now: Instant) {
     Row(
         Modifier.fillMaxWidth()
             .press { open(Detail.Event(e)) }
-            .clip(RoundedCornerShape(18.dp))
+            .clip(Shapes.row)
             .background(
                 Brush.linearGradient(
                     *shares(e.colors, if (!current) 0f else if (p.dark) 0.22f else 0.25f),
@@ -235,7 +234,7 @@ private fun WeekDay(day: LocalDate, today: Boolean, events: List<CalendarEvent>,
     val start = day.atStartOfDay(zone).toInstant()
     Column(
         Modifier.fillMaxSize()
-            .clip(RoundedCornerShape(20.dp))
+            .clip(Shapes.row)
             .background(if (today) p.raised else Color.Transparent)
             .padding(8.dp),
     ) {
@@ -257,7 +256,7 @@ private fun WeekDay(day: LocalDate, today: Boolean, events: List<CalendarEvent>,
                     Modifier.fillMaxWidth()
                         .press { open(Detail.Event(e)) }
                         .graphicsLayer { alpha = if (e.end < now) 0.45f else 1f }
-                        .clip(RoundedCornerShape(14.dp))
+                        .clip(Shapes.small)
                         .background(
                             Brush.linearGradient(*shares(e.colors, if (p.dark) 0.24f else 0.3f)),
                         )

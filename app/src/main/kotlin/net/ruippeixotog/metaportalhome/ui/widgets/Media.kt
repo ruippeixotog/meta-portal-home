@@ -2,7 +2,6 @@ package net.ruippeixotog.metaportalhome.ui.widgets
 
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.runtime.*
@@ -13,7 +12,6 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import net.ruippeixotog.metaportalhome.core.*
@@ -51,24 +49,22 @@ internal fun MediaWidget(w: WidgetConfig.Media, modifier: Modifier) {
         Tile(
             icon = if (art != null) 72.dp else 56.dp,
             badge = {
-                if (art != null)
-                    Picture(art, Modifier.size(it).clip(RoundedCornerShape(it * 0.22f)))
+                if (art != null) Picture(art, Modifier.size(it).clip(Shapes.picture(it)))
                 else Badge(icon("tv", Icons.Rounded.Tv), name, active, p.blue, it)
             },
             control = {
                 val size = minOf(it, 56.dp)
                 if (active)
-                    Badge(
-                        if (e.state == "playing") Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                        "Play or pause",
-                        false,
-                        p.blue,
-                        size,
-                    ) {
+                    PlayButton(e.state == "playing", size) {
                         engine.call(w.source, w.entity, "media_play_pause")
                     }
                 else if (e?.reachable == true)
-                    Badge(Icons.Rounded.PowerSettingsNew, "Turn on $name", false, p.blue, size) {
+                    IconButton(
+                        Icons.Rounded.PowerSettingsNew,
+                        "Turn on $name",
+                        size = size,
+                        look = Look.RAISED,
+                    ) {
                         engine.power(w.source, w.entity, true)
                     }
             },
@@ -100,13 +96,13 @@ internal fun MediaDetail(d: Detail.Media) {
                 Arrangement.spacedBy(22.dp),
                 Alignment.CenterVertically,
             ) {
-                if (art != null) Picture(art, Modifier.size(150.dp).clip(RoundedCornerShape(22.dp)))
+                if (art != null) Picture(art, Modifier.size(150.dp).clip(Shapes.picture(150.dp)))
                 Column(Modifier.weight(1f)) {
                     Words(
                         e.attributes.str("media_title")
                             ?: e.attributes.str("app_name")
                             ?: "Nothing playing",
-                        type(26.sp, 600),
+                        Type.subheading,
                         lines = 2,
                     )
                     e.attributes.str("media_artist")?.let { Words(it, Type.body, soft) }
@@ -118,20 +114,19 @@ internal fun MediaDetail(d: Detail.Media) {
                 Alignment.CenterVertically,
             ) {
                 if (e.can(16))
-                    Badge(Icons.Rounded.SkipPrevious, "Previous", false, p.blue, 68.dp) {
+                    IconButton(
+                        Icons.Rounded.SkipPrevious,
+                        "Previous",
+                        size = 68.dp,
+                        look = Look.RAISED,
+                    ) {
                         send("media_previous_track")
                     }
-                Badge(
-                    if (e.state == "playing") Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                    "Play or pause",
-                    true,
-                    p.blue,
-                    84.dp,
-                ) {
+                PlayButton(e.state == "playing", 84.dp) {
                     send("media_play_pause")
                 }
                 if (e.can(32))
-                    Badge(Icons.Rounded.SkipNext, "Next", false, p.blue, 68.dp) {
+                    IconButton(Icons.Rounded.SkipNext, "Next", size = 68.dp, look = Look.RAISED) {
                         send("media_next_track")
                     }
             }

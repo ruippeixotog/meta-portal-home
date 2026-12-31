@@ -3,7 +3,6 @@ package net.ruippeixotog.metaportalhome.ui.widgets
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -140,7 +139,7 @@ private fun WeatherDays(days: List<WeatherReport.Day>, count: Int) =
         days.drop(1).take(count).forEach { d ->
             Row(
                 Modifier.weight(1f)
-                    .clip(RoundedCornerShape(18.dp))
+                    .clip(Shapes.row)
                     .background(LocalPalette.current.raised)
                     .padding(vertical = 10.dp),
                 Arrangement.Center,
@@ -208,7 +207,7 @@ internal fun WeatherDetail(d: Detail.Weather) {
                             .filterIndexed { i, _ -> i % 6 == 0 }
                             .plus(hours.last())
                             .distinct()
-                            .forEach { Words(it.time.clock(), type(14.sp), soft) }
+                            .forEach { Words(it.time.clock(), Type.small, soft) }
                     }
                 }
             }
@@ -261,6 +260,6 @@ internal fun WeatherDetail(d: Detail.Weather) {
                     }
                 }
         }
-        Words("Weather data by Open-Meteo.com", type(14.sp), soft, Modifier.padding(top = 18.dp))
+        Words("Weather data by Open-Meteo.com", Type.small, soft, Modifier.padding(top = 18.dp))
     }
 }

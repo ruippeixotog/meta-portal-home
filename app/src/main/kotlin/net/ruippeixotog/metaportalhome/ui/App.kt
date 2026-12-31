@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.Close
@@ -358,7 +357,7 @@ private fun Sheet(detail: Detail?, close: () -> Unit, content: @Composable (Deta
             Box(
                 Modifier.animateEnterExit(scaleIn(tween(200), 0.94f), scaleOut(tween(140), 0.96f))
                     .padding(24.dp)
-                    .clip(RoundedCornerShape(36.dp))
+                    .clip(Shapes.sheet)
                     .background(p.card)
                     .quietPress(),
             ) {
@@ -368,9 +367,7 @@ private fun Sheet(detail: Detail?, close: () -> Unit, content: @Composable (Deta
                     "Close",
                     Modifier.align(Alignment.TopEnd).padding(24.dp),
                     56.dp,
-                    26.dp,
-                    p.ink,
-                    p.raised,
+                    Look.RAISED,
                     close,
                 )
             }

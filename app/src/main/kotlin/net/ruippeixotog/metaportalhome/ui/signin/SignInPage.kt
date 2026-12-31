@@ -12,13 +12,13 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
@@ -45,7 +45,7 @@ internal fun SignInPageDetail(page: LoginPage) {
         Box(
             Modifier.fillMaxWidth()
                 .height(if (page.styled) 300.dp else 540.dp)
-                .clip(RoundedCornerShape(if (page.styled) 0.dp else 20.dp)),
+                .clip(if (page.styled) RectangleShape else Shapes.block),
             Alignment.Center,
         ) {
             AndroidView(

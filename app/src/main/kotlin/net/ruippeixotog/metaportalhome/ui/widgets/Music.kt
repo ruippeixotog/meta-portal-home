@@ -7,7 +7,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
@@ -98,7 +97,7 @@ fun Cover(source: MusicSource, music: Music, size: Dp) {
     val p = LocalPalette.current
     val art = rememberArt(source, music.art)
     Box(
-        Modifier.size(size).clip(RoundedCornerShape(size * 0.12f)).background(p.raised),
+        Modifier.size(size).clip(Shapes.picture(size)).background(p.raised),
         Alignment.Center,
     ) {
         if (art != null) Picture(art, Modifier.fillMaxSize(), ContentScale.Fit)
@@ -114,11 +113,11 @@ private fun Controls(source: String, now: Playback, big: Dp, small: Dp) {
         horizontalArrangement = Arrangement.spacedBy(big * 0.12f),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        IconButton(Icons.Rounded.SkipPrevious, "Previous", Modifier, small, small * 0.6f, ink) {
+        IconButton(Icons.Rounded.SkipPrevious, "Previous", size = small, look = Look.RAISED) {
             engine.music(source) { previous() }
         }
         PlayButton(source, now, big)
-        IconButton(Icons.Rounded.SkipNext, "Next", Modifier, small, small * 0.6f, ink) {
+        IconButton(Icons.Rounded.SkipNext, "Next", size = small, look = Look.RAISED) {
             engine.music(source) { next() }
         }
     }
@@ -133,19 +132,14 @@ private fun PlayButton(source: String, now: Playback, size: Dp) {
 }
 
 @Composable
-private fun PlayButton(playing: Boolean, size: Dp, onClick: () -> Unit) {
-    val p = LocalPalette.current
+internal fun PlayButton(playing: Boolean, size: Dp, onClick: () -> Unit) =
     IconButton(
         if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
         if (playing) "Pause" else "Play",
-        Modifier,
-        size,
-        size * 0.5f,
-        p.background,
-        p.ink,
-        onClick,
+        size = size,
+        look = Look.STRONG,
+        onClick = onClick,
     )
-}
 
 @Composable
 private fun Progress(now: Playback, modifier: Modifier = Modifier) {
@@ -165,23 +159,13 @@ private fun Progress(now: Playback, modifier: Modifier = Modifier) {
 
 /** The name of the speaker, which opens the choice of another. */
 @Composable
-private fun SpeakerPill(name: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    val p = LocalPalette.current
-    Row(
-        modifier
-            .press(depth = 0.94f, onClick = onClick)
-            .clip(CircleShape)
-            .background(p.raised)
-            .heightIn(min = 48.dp)
-            .padding(horizontal = 16.dp)
-            .semantics { contentDescription = "Choose a speaker" },
-        Arrangement.spacedBy(8.dp),
-        Alignment.CenterVertically,
-    ) {
-        Icon(Icons.Rounded.Speaker, null, Modifier.size(20.dp), p.soft)
-        Words(name, Type.label, modifier = Modifier.weight(1f, fill = false), least = 13.sp)
-    }
-}
+private fun SpeakerPill(name: String, onClick: () -> Unit) =
+    Pill(
+        name,
+        Modifier.semantics { contentDescription = "Choose a speaker" },
+        icon = Icons.Rounded.Speaker,
+        onClick = onClick,
+    )
 
 /** Something to start with one press. */
 @Composable
@@ -479,7 +463,7 @@ internal fun MusicDetail(d: Detail.Music) {
             ) {
                 Cover(source, now.song, 150.dp)
                 Column(Modifier.weight(1f), Arrangement.spacedBy(4.dp)) {
-                    Words(now.song.title, type(26.sp, 600), lines = 2)
+                    Words(now.song.title, Type.subheading, lines = 2)
                     Words(now.song.by, Type.body, soft, Modifier.padding(bottom = 8.dp))
                     Row(
                         Modifier.fillMaxWidth(),

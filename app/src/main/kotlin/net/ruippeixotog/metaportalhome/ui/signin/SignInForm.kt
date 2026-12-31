@@ -4,8 +4,6 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicSecureTextField
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
@@ -87,21 +85,13 @@ internal fun SignInFormDetail(name: String) {
         Box(Modifier.height(38.dp).padding(start = 4.dp), Alignment.CenterStart) {
             form.step.error?.let { Words(it, Type.label, p.bad) }
         }
-        val back by animateColorAsState(if (complete) p.ink else p.raised, label = "button")
-        Box(
-            Modifier.press(complete && !form.busy) { send() }
-                .fillMaxWidth()
-                .height(60.dp)
-                .clip(CircleShape)
-                .background(back),
-            Alignment.Center,
-        ) {
-            Words(
-                if (form.busy) "Signing in" else "Sign in",
-                type(19.sp, 600),
-                if (complete) p.background else p.soft,
-            )
-        }
+        ActionButton(
+            if (form.busy) "Signing in" else "Sign in",
+            Modifier.fillMaxWidth(),
+            main = true,
+            enabled = complete && !form.busy,
+            onClick = send,
+        )
     }
 }
 
@@ -118,13 +108,12 @@ private fun Field(
     var visible by remember { mutableStateOf(false) }
     var focused by remember { mutableStateOf(false) }
     val edge by animateColorAsState(if (focused) p.amber else Color.Transparent, label = "edge")
-    val shape = RoundedCornerShape(20.dp)
     Row(
         Modifier.fillMaxWidth()
             .height(64.dp)
-            .clip(shape)
+            .clip(Shapes.row)
             .background(p.raised)
-            .border(2.dp, edge, shape)
+            .border(2.dp, edge, Shapes.row)
             .padding(start = 22.dp, end = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

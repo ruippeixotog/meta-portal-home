@@ -634,13 +634,13 @@ What makes a scene work behind the widgets:
 
 A photo works too: skip `Phases`, and have your function return a scaled bitmap chosen by `sun.height`, `sun.rising` and `sun.dark`. Use one you have the right to share.
 
-The colours of cards and text are the two palettes in [Theme.kt](../app/src/main/kotlin/net/ruippeixotog/metaportalhome/ui/Theme.kt), shared by all backgrounds.
+The colours of cards and text are the two palettes in [Theme.kt](../app/src/main/kotlin/net/ruippeixotog/metaportalhome/ui/Theme.kt), shared by all backgrounds. The [design guide](design.md) says what each is for.
 
 ## Add a widget or a data source
 
 `core/` holds the YAML format and the data sources, and knows nothing about drawing. `app/` draws them.
 
-- **A widget:** follow the steps on `Widget` in [Widget.kt](../app/src/main/kotlin/net/ruippeixotog/metaportalhome/ui/widgets/Widget.kt).
+- **A widget:** follow the steps on `Widget` in [Widget.kt](../app/src/main/kotlin/net/ruippeixotog/metaportalhome/ui/widgets/Widget.kt), and the [design guide](design.md).
 - **A source:** follow the steps on `Source` in [Source.kt](../core/src/main/kotlin/net/ruippeixotog/metaportalhome/core/sources/Source.kt).
 - **Something the assistant can do:** follow the steps on `AssistantTools` in [AssistantTools.kt](../app/src/main/kotlin/net/ruippeixotog/metaportalhome/AssistantTools.kt).
 

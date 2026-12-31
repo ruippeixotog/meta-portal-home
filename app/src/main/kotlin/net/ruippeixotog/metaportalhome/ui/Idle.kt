@@ -27,9 +27,7 @@ internal fun Idle(
 ) {
     val now by rememberNow()
     val step = now.minute % 8
-    val ink = if (night) Color(0xFF8C6A45) else Color(0xFFF2F0EA)
-    val soft = if (night) Color(0xFF5F4A33) else Color(0xFF9DA7A8)
-    CompositionLocalProvider(LocalPalette provides Dark) {
+    CompositionLocalProvider(LocalPalette provides if (night) Night else Dark) {
         Box(
             Modifier.fillMaxSize().background(Color.Black).quietPress(wake),
             Alignment.Center,

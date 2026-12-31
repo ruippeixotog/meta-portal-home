@@ -6,7 +6,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import net.ruippeixotog.metaportalhome.Layout
 import net.ruippeixotog.metaportalhome.Settings
 import net.ruippeixotog.metaportalhome.core.Background
@@ -54,7 +53,7 @@ internal fun Heading(name: String, note: String? = null, end: @Composable () -> 
         Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Words(name, type(30.sp, 600), lines = 2)
+            Words(name, Type.heading, lines = 2)
             if (note != null) Words(note, Type.body, soft, lines = 2)
         }
         end()

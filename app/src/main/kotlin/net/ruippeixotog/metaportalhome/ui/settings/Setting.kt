@@ -3,7 +3,6 @@ package net.ruippeixotog.metaportalhome.ui.settings
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
@@ -78,7 +77,7 @@ internal fun Setting(
                     modifier =
                         Modifier.fillMaxWidth()
                             .padding(top = 12.dp)
-                            .clip(RoundedCornerShape(18.dp))
+                            .clip(Shapes.row)
                             .background(LocalPalette.current.raised)
                             .padding(18.dp),
                     lines = 12,
@@ -114,7 +113,7 @@ internal fun Field(
     val p = LocalPalette.current
     BasicTextField(
         text,
-        modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(p.raised),
+        modifier.fillMaxWidth().clip(Shapes.row).background(p.raised),
         textStyle = Type.body.copy(color = p.ink),
         lineLimits = TextFieldLineLimits.SingleLine,
         cursorBrush = SolidColor(p.amber),

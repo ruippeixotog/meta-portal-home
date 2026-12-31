@@ -143,12 +143,11 @@ internal fun VacuumWidget(w: WidgetConfig.Vacuum, modifier: Modifier) {
                 },
                 control = {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        for (order in orders) Badge(
+                        for (order in orders) IconButton(
                             order.icon,
                             "${order.label} $name",
-                            false,
-                            p.amber,
-                            it,
+                            size = it,
+                            look = Look.RAISED,
                         ) {
                             remote.send(order)
                         }

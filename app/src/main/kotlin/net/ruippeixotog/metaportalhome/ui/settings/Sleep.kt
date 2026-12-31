@@ -5,7 +5,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.BiasAlignment
@@ -110,7 +109,7 @@ private fun Step(title: String, note: String, action: @Composable () -> Unit = {
     Column(
         Modifier.fillMaxWidth()
             .padding(bottom = 26.dp)
-            .clip(RoundedCornerShape(24.dp))
+            .clip(Shapes.block)
             .background(p.raised)
             .padding(22.dp),
         Arrangement.spacedBy(14.dp),

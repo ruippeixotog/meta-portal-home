@@ -18,7 +18,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
@@ -75,20 +74,19 @@ fun BoxScope.AssistantPanel(talk: Talk?, hearing: Hearing) {
         slideOutVertically(tween(220)) { it } + fadeOut(tween(200)),
     ) {
         val shown = talk ?: last
-        val shape = RoundedCornerShape(36.dp)
         Row(
             Modifier.padding(20.dp)
                 .widthIn(max = 980.dp)
                 .fillMaxWidth()
-                .shadow(24.dp, shape)
-                .clip(shape)
-                .background(p.raised)
+                .shadow(24.dp, Shapes.sheet)
+                .clip(Shapes.sheet)
+                .background(p.panel)
                 .quietPress()
                 .animateContentSize(tween(200))
                 .padding(28.dp),
             Arrangement.spacedBy(26.dp),
         ) {
-            Box(Modifier.size(64.dp).clip(CircleShape).background(p.card), Alignment.Center) {
+            Box(Modifier.size(64.dp).clip(CircleShape).background(p.raised), Alignment.Center) {
                 Waves(shown.phase, hearing)
             }
             Column(Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }) {
@@ -114,7 +112,7 @@ fun BoxScope.AssistantPanel(talk: Talk?, hearing: Hearing) {
                             )
                     shown.heard.isBlank() -> {
                         val (one, other) = remember { hints[Random.nextInt(hints.size)] }
-                        Words("I’m listening", type(30.sp, 600))
+                        Words("I’m listening", Type.heading)
                         Words(
                             "Try $one or $other",
                             Type.body,
@@ -128,17 +126,17 @@ fun BoxScope.AssistantPanel(talk: Talk?, hearing: Hearing) {
                 if (shown.question != null) {
                     Words(
                         shown.question.orEmpty(),
-                        type(26.sp, 600, 1.3f),
+                        Type.subheading,
                         modifier = Modifier.padding(top = 14.dp),
                         lines = 2,
                     )
                     Row(Modifier.padding(top = 16.dp), Arrangement.spacedBy(12.dp)) {
                         ActionButton("Yes", main = true) { hearing.approve(true) }
-                        ActionButton("No", back = p.card) { hearing.approve(false) }
+                        ActionButton("No") { hearing.approve(false) }
                     }
                 }
                 if (shown.undo != null)
-                    ActionButton("Undo", Modifier.padding(top = 18.dp), back = p.card) {
+                    ActionButton("Undo", Modifier.padding(top = 18.dp)) {
                         scope.launch { hearing.undo() }
                     }
                 if (shown.undone) Words("Undone", Type.body, soft, Modifier.padding(top = 18.dp))
@@ -147,9 +145,7 @@ fun BoxScope.AssistantPanel(talk: Talk?, hearing: Hearing) {
                 Icons.Rounded.Close,
                 "Stop",
                 size = 56.dp,
-                iconSize = 26.dp,
-                tint = p.ink,
-                back = p.card,
+                look = Look.RAISED,
                 onClick = hearing::stop,
             )
         }

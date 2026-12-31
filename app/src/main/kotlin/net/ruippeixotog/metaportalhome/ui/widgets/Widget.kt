@@ -16,6 +16,7 @@ import net.ruippeixotog.metaportalhome.ui.*
  * To add one:
  * 1. Describe it in core's [WidgetConfig], with the Home Assistant entities it follows.
  * 2. Write the function that draws it in this package, in a file of its own, like [ClockWidget].
+ *    Follow `docs/design.md`.
  * 3. List it in [Widget].
  *
  * For a detail view, add an entry to [Detail], draw it in the widget's file and list it in

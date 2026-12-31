@@ -103,7 +103,7 @@ internal fun LightWidget(w: WidgetConfig.Light, modifier: Modifier) {
                         else Offset(size.width / 2, part.top + inset)
                     val along = if (wide) Offset(0f, half) else Offset(half, 0f)
                     drawLine(
-                        LitInk.copy(alpha = 0.33f),
+                        DarkInk.copy(alpha = 0.33f),
                         at - along,
                         at + along,
                         5.dp.toPx(),
@@ -115,8 +115,8 @@ internal fun LightWidget(w: WidgetConfig.Light, modifier: Modifier) {
             // Drawn twice, so that each side of the lit part's edge has an ink that reads on it.
             words(p.ink, soft, Modifier.clip({ litPart(it, shown) }, ClipOp.Difference))
             words(
-                LitInk,
-                LitInk.copy(alpha = 0.75f),
+                DarkInk,
+                DarkInk.copy(alpha = 0.75f),
                 Modifier.clearAndSetSemantics {}.clip({ litPart(it, shown) }, ClipOp.Intersect),
             )
             Tile(
@@ -142,8 +142,6 @@ internal fun LightWidget(w: WidgetConfig.Light, modifier: Modifier) {
 private fun Entity?.lit(level: Float) = status {
     if (level == 0f) "Off" else if (it.dimmable) "${(level * 100).roundToInt()}%" else "On"
 }
-
-private val LitInk = Color(0xFF2A1F0E)
 
 private fun Modifier.clip(part: (Size) -> Rect, op: ClipOp) = drawWithContent {
     val (left, top, right, bottom) = part(size)

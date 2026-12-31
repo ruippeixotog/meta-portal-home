@@ -16,7 +16,6 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import java.time.Instant
 import java.time.ZoneId
 import java.time.ZonedDateTime
@@ -280,7 +279,7 @@ fun TimeChart(
                     Modifier.offset(x = maxWidth * at - 45.dp).width(90.dp).fillMaxHeight(),
                     Alignment.BottomCenter,
                 ) {
-                    Words(name, type(14.sp, 500), soft)
+                    Words(name, Type.small, soft)
                 }
             }
         }

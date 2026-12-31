@@ -13,12 +13,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import net.ruippeixotog.metaportalhome.Engine
@@ -33,7 +31,7 @@ internal fun LockScreen(engine: Engine, night: Boolean, idle: Boolean, wake: () 
     CompositionLocalProvider(LocalPalette provides Dark) {
         if (idle) Idle(engine, night, private = true, wake)
         else
-            Box(Modifier.fillMaxSize().background(Color.Black).quietPress(), Alignment.Center) {
+            Box(Modifier.fillMaxSize().background(Dark.card).quietPress(), Alignment.Center) {
                 PinCheck(onRight = guard::open)
             }
     }
@@ -93,7 +91,7 @@ internal fun PinPad(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.width(300.dp)) {
-            Words(title, type(30.sp, 600), lines = 2)
+            Words(title, Type.heading, lines = 2)
             if (note != null) Words(note, Type.body, soft, Modifier.padding(top = 6.dp), 4)
             Row(
                 Modifier.padding(top = 28.dp).height(20.dp).semantics {
@@ -128,13 +126,12 @@ internal fun PinPad(
                     "Delete",
                     Icons.AutoMirrored.Rounded.Backspace,
                     ready && digits.isNotEmpty(),
-                    p.card,
-                    p.ink,
+                    Look.BARE,
                 ) {
                     digits = digits.dropLast(1)
                 }
                 DigitKey(0, ready) { type(0) }
-                PadKey("Confirm", Icons.Rounded.Check, complete, p.amber, DarkInk, send)
+                PadKey("Confirm", Icons.Rounded.Check, complete, Look.MAIN, send)
             }
         }
     }
@@ -142,8 +139,8 @@ internal fun PinPad(
 
 @Composable
 private fun DigitKey(digit: Int, enabled: Boolean, onClick: () -> Unit) =
-    KeyShape(enabled, LocalPalette.current.raised, Modifier, onClick) {
-        Words("$digit", type(30.sp, 600))
+    KeyShape(enabled, Look.RAISED, Modifier, onClick) {
+        Words("$digit", Type.heading)
     }
 
 @Composable
@@ -151,18 +148,17 @@ private fun PadKey(
     label: String,
     icon: ImageVector,
     enabled: Boolean,
-    back: Color,
-    tint: Color,
+    look: Look,
     onClick: () -> Unit,
 ) =
-    KeyShape(enabled, back, Modifier.semantics { contentDescription = label }, onClick) {
-        Icon(icon, null, Modifier.size(28.dp), tint)
+    KeyShape(enabled, look, Modifier.semantics { contentDescription = label }, onClick) {
+        Icon(icon, null, Modifier.size(28.dp), LocalPalette.current.front(look))
     }
 
 @Composable
 private fun KeyShape(
     enabled: Boolean,
-    back: Color,
+    look: Look,
     modifier: Modifier,
     onClick: () -> Unit,
     content: @Composable () -> Unit,
@@ -170,10 +166,10 @@ private fun KeyShape(
     Box(
         modifier
             .press(enabled, 0.92f, onClick)
-            .alpha(if (enabled) 1f else 0.4f)
+            .alpha(if (enabled) 1f else DISABLED)
             .size(92.dp, 76.dp)
             .clip(CircleShape)
-            .background(back),
+            .background(LocalPalette.current.back(look)),
         Alignment.Center,
     ) {
         content()

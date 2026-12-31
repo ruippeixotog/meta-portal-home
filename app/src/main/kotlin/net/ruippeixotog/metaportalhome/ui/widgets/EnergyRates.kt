@@ -71,7 +71,7 @@ internal fun RateHours(rates: List<Rate>) =
     Layout(
         {
             rates.chunked(8).forEach { part ->
-                Words(part.first().start.clock(), type(14.sp, 500), soft)
+                Words(part.first().start.clock(), Type.small, soft)
             }
         },
         Modifier.fillMaxWidth().height(28.dp),
