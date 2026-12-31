@@ -7,7 +7,10 @@ import okhttp3.*
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody.Companion.toRequestBody
 
-/** The text at [url]. Blocks. Throws an [IOException] that names [service] when it is refused. */
+/** A [service] refused a request, with an HTTP status [code]. */
+internal class HttpProblem(service: String, val code: Int) : IOException("$service returned $code")
+
+/** The text at [url]. Blocks. Throws an [HttpProblem] when it is refused. */
 internal fun OkHttpClient.get(
     url: HttpUrl,
     service: String,
@@ -16,7 +19,7 @@ internal fun OkHttpClient.get(
     val request = Request.Builder().url(url)
     for ((name, value) in headers) request.header(name, value)
     return newCall(request.build()).execute().use {
-        if (!it.isSuccessful) throw IOException("$service returned ${it.code}")
+        if (!it.isSuccessful) throw HttpProblem(service, it.code)
         it.body!!.string()
     }
 }

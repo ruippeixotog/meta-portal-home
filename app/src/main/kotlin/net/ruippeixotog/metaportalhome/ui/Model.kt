@@ -46,6 +46,7 @@ import net.ruippeixotog.metaportalhome.core.sources.CalendarSource
 import net.ruippeixotog.metaportalhome.core.sources.Entity
 import net.ruippeixotog.metaportalhome.core.sources.HomeSource
 import net.ruippeixotog.metaportalhome.core.sources.Status
+import net.ruippeixotog.metaportalhome.core.sources.TripTime
 import net.ruippeixotog.metaportalhome.core.sources.WeatherReport
 import net.ruippeixotog.metaportalhome.core.sources.WeatherSource
 import net.ruippeixotog.metaportalhome.core.str
@@ -55,6 +56,10 @@ import net.ruippeixotog.metaportalhome.ui.settings.SettingsSection
 
 /** What is open over the dashboard. */
 sealed interface Detail {
+    /** What closing this goes back to. */
+    val parent: Detail?
+        get() = null
+
     data class Light(val source: String, val entity: String, val name: String) : Detail
 
     data class Reading(val source: String, val entity: String, val name: String) : Detail
@@ -75,6 +80,22 @@ sealed interface Detail {
 
     data class Event(val event: CalendarEvent) : Detail
 
+    /**
+     * The way from home to a place called [name], which its source finds as [to], and back. They
+     * are for now, unless it says when to [arrive] or [leave]. [parent] is where it was asked for.
+     */
+    data class Directions(
+        val source: String,
+        val to: String,
+        val name: String,
+        val arrive: TripTime? = null,
+        val leave: TripTime? = null,
+        override val parent: Detail? = null,
+    ) : Detail
+
+    /** A search for a place to go, with what was found for [text] once it is typed. */
+    data class PlaceSearch(val source: String, val text: String = "") : Detail
+
     data class Stock(val source: String, val ref: StockRef) : Detail
 
     data class Calendars(val key: String, val widget: WidgetConfig.Calendar) : Detail
@@ -92,7 +113,10 @@ sealed interface Detail {
 
     data object GeminiKey : Detail
 
-    data object Voices : Detail
+    data object Voices : Detail {
+        override val parent
+            get() = Settings(SettingsSection.ASSISTANT)
+    }
 
     data class Settings(val section: SettingsSection = SettingsSection.APPEARANCE) : Detail
 }

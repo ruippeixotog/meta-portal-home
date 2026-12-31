@@ -8,6 +8,7 @@
 - [Connect Google Calendar](#connect-google-calendar)
 - [Stocks](#stocks)
 - [Weather](#weather)
+- [Directions in London](#directions-in-london)
 - [Connect Octopus Energy](#connect-octopus-energy)
 - [Settings on the device](#settings-on-the-device)
 - [Wake it when somebody comes near](#wake-it-when-somebody-comes-near)
@@ -27,6 +28,7 @@
 | Home Assistant (optional) | A server the Portal can reach, and a user to sign in with |
 | Google Calendar (optional) | A Google Cloud project with an OAuth client. It is free and takes a few minutes. See [Connect Google Calendar](#connect-google-calendar) |
 | Stocks (optional) | Nothing. Prices need no account |
+| Directions (optional) | Nothing. They cover London only |
 | Octopus Energy (optional) | An API key from your account, in Great Britain. See [Connect Octopus Energy](#connect-octopus-energy) |
 | Voice assistant (optional) | A Gemini API key. See [Set up the voice assistant](#set-up-the-voice-assistant) |
 
@@ -164,6 +166,7 @@ Widgets refer to a source by the name you give it. You can have several of the s
 | `google_calendar` | `client_id` and `client_secret`, from [Google Cloud](#connect-google-calendar). `name` |
 | `stocks` | `name` |
 | `open_meteo` | `latitude` and `longitude` (required), in degrees. South and west are negative. `name` |
+| `tfl` | `home` and `places`, for [directions in London](#directions-in-london). `name` |
 | `octopus` | Either `api_key`, from your Octopus account, or `tariff`, the code of a tariff to show the prices of. `account`, the account's number, if the key opens several. `name`. See [Connect Octopus Energy](#connect-octopus-energy) |
 | `spotify` | `client_id`, from [Spotify](#connect-spotify). `speaker`, where music starts when nothing has played yet. `phone_page`, to [sign in with a phone](#connect-spotify). `name` |
 
@@ -200,6 +203,7 @@ All of them need `at` and `size`, and all but the clock need `source`. Where `na
 | `energy_rates` | Half-hourly electricity prices, with the cheapest two hours | `title` (`Electricity` by default), `limits`. See below |
 | `calendar` | Google Calendar events | `view`, `calendars`. See below |
 | `stocks` | Prices and the day's change | `symbols` (required, each with `symbol` and an optional `name`), `title` (`Markets` by default) |
+| `directions` | How long it takes to get from home to the source's places by public transport, and the lines to take | `places`: the names of those to show, in order. All of them by default. See [Directions in London](#directions-in-london) |
 | `music` | What is playing on Spotify, with controls. Larger sizes add the speaker and a bigger cover. With nothing playing, what you played last | None |
 
 `calendar` has three views: `today` (the default), `agenda` for the next seven days in one list, and `week` for a column per day, which suits a whole page. Where seven columns don't fit, the week scrolls sideways. `calendars` gives the calendars one widget starts with, by their exact names. The sliders icon on the widget changes them on the device. An event in several of them is listed once, with the colours of them all.
@@ -320,6 +324,33 @@ sources:
 
 The forecast is read every 15 minutes, in °C and km/h. A day's icon shows the most severe weather expected in it, so a day with a little drizzle shows rain.
 
+## Directions in London
+
+Journeys by Tube, train, tram, bus and river come from [Transport for London](https://tfl.gov.uk/info-for/open-data-users/), which needs no account. Say where home is, and the places you often go to:
+
+```yaml
+sources:
+  transport:
+    type: tfl
+    home: "10 Example Street, E15 1AZ"
+    places: {Work: "Bank", Gym: "51.5074, -0.0993"}
+```
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `home` | The **Home** zone of the first Home Assistant | Where journeys start |
+| `places` | None | Places by the names you call them. The `directions` widget needs at least one |
+
+Each place is a station, a postcode, an address, or a latitude and longitude. An address is most reliable with its postcode.
+
+- **The widget** shows the way to each place if you leave now, read again every two minutes. A triangle means that a line has a problem, which the steps explain. Press a place for other ways, every step, and the way home. **Search for a place**, on widgets with room for it, finds the way to anywhere else in London.
+- **In the calendar**, an event with a location has a **Directions** button. It finds the way to be there by the start, and the way home from the end.
+- **The [voice assistant](#set-up-the-voice-assistant)** answers questions such as "How long does it take to get to work?" and "How do I get from the Tate Modern to Paddington?", and shows the steps.
+
+If the layout has several `tfl` sources, the calendar and the assistant use the first.
+
+Places other than stations are looked up in [OpenStreetMap](https://www.openstreetmap.org/copyright), by postcode if there is one. Where you travel from and to goes to Transport for London. The names you look up go to both, and postcodes only to OpenStreetMap. Under the title, the directions say which address was found, so check it when a location is vague, such as "Room 2".
+
 ## Connect Octopus Energy
 
 This works with Octopus Energy in Great Britain. In your account on their website, find **API access** under your personal details, create a key, and add it to the layout:
@@ -386,7 +417,7 @@ Say **"Hey Portal"** and ask, in any language Gemini speaks. The answer is spoke
 
 3. Turn on **"Hey Portal"** in **Settings → Voice assistant**, and allow the microphone. Without this, the assistant works only from the microphone button.
 
-It can tell you about the house, the weather, your calendar, your stocks, your energy and where you are, and it searches the web for the rest. It can't change your calendar or play music.
+It can tell you about the house, the weather, your calendar, your stocks, your energy, where you are and [how to get around London](#directions-in-london), and it searches the web for the rest. It can't change your calendar or play music.
 
 A key without billing is free, with [limits](https://aistudio.google.com/docs/rate-limits) that Google sets. Web searches run out first, and the assistant tells you when they do.
 
@@ -485,7 +516,7 @@ A stop phrase counts only as a whole sentence, so "OK, and tomorrow?" goes on. I
 
 ### What leaves the Portal
 
-The wake phrase is recognised on the Portal. What the Portal hears from then until the panel closes goes to Google, even when it isn't meant for the assistant. With **Keep listening after an answer** off, this stops when the answer starts, unless the assistant asks something. Along with it go what was said in the last few minutes, and the names and states of your devices and any calendar events, weather, stocks, electricity prices or home location the answer needs. Google may use it [to improve its products](https://aistudio.google.com/docs/terms), unless the key has billing or you are in the European Economic Area, Switzerland or the United Kingdom.
+The wake phrase is recognised on the Portal. What the Portal hears from then until the panel closes goes to Google, even when it isn't meant for the assistant. With **Keep listening after an answer** off, this stops when the answer starts, unless the assistant asks something. Along with it go what was said in the last few minutes, and the names and states of your devices and any calendar events, weather, stocks, electricity prices, directions or home location the answer needs. Google may use it [to improve its products](https://aistudio.google.com/docs/terms), unless the key has billing or you are in the European Economic Area, Switzerland or the United Kingdom.
 
 ## Settings on the device
 
@@ -676,5 +707,6 @@ Format the code with `./gradlew ktfmtFormat`. Run the tests with `./gradlew :cor
 | "Gemini doesn’t offer the layout’s model" | Correct `model` under `assistant` in the layout |
 | "Gemini’s limit is used up for now" | The key's free limit was reached. Wait, or turn on billing for its project |
 | It doesn't wake when somebody comes near | Look at **Settings → Sleep**, which names what is missing. At night only a touch wakes it |
+| Directions go to the wrong place | Give the address with its postcode, or coordinates |
 | Google asks for a sign-in every week | The project is still in **Testing**. Publish it to **In production** |
 | The sunrise and sunset times are wrong | Check the location of the **Home** zone in Home Assistant, and the Portal's time zone |

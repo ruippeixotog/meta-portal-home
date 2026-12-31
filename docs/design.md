@@ -6,7 +6,7 @@ The Portal is read from across a room and pressed at arm's length. Text is large
 
 ## Rules the build checks
 
-Files in `ui/` don't write colours or corners as numbers. They take them from `LocalPalette`, `Type` and `Shapes`. The `checkDesign` task fails the build otherwise. Only `Theme.kt` and drawings (`WeatherArt.kt` and `backgrounds/`) are exempt.
+Files in `ui/` don't write colours or corners as numbers. They take them from `LocalPalette`, `Type` and `Shapes`. The `checkDesign` task fails the build otherwise. Only `Theme.kt` and drawings (`WeatherArt.kt`, `LineArt.kt` and `backgrounds/`) are exempt.
 
 When a design needs a new value, add it to `Theme.kt` for both palettes, and describe it here.
 
@@ -35,6 +35,8 @@ When a design needs a new value, add it to `Theme.kt` for both palettes, and des
 | `bad` | Failed, expensive and falling |
 | `purple` | Prices below zero |
 
+Lines of public transport have their own colours, which mean nothing else. They come only from `LineBadge` and `Modifier.lineColor`.
+
 An accent shows a state or a kind of reading. Among buttons, only the main action has one. A device that is off has no accent. Say what is wrong in words too, as colour alone is easy to miss.
 
 ## Controls
@@ -56,6 +58,7 @@ Every button takes its colours from a `Look`:
 | `Pill` | One of a few choices, or a small action with words |
 | `Badge` | The icon of a widget, which shows whether it is on. Its icon is `soft` when off. It is pressable only where it switches the widget's own light |
 | `Toggle` | On and off. `amber` when on |
+| `Field` | A line of text to type. A `STRONG` button next to it does the same as the keyboard's Done |
 | `Slider` | An amount. `onDrag` follows the finger |
 
 A button that can't be used yet stays in its place at `DISABLED` opacity.
@@ -88,6 +91,7 @@ Write in sentence case, without a full stop after a single sentence. Say what ha
 | `Shapes.block` | Sliders, tabs and blocks of text inside a sheet |
 | `Shapes.row` | Rows, fields and columns |
 | `Shapes.small` | Small boxes, such as an event in the week |
+| `Shapes.tag` | The badges of public transport lines |
 | `Shapes.picture(size)` | Covers and pictures from devices |
 | `CircleShape` | Buttons, badges, pills, dots and bars |
 

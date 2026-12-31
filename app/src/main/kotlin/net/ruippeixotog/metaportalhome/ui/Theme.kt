@@ -146,6 +146,7 @@ object Shapes {
     val block = RoundedCornerShape(22.dp)
     val row = RoundedCornerShape(18.dp)
     val small = RoundedCornerShape(14.dp)
+    val tag = RoundedCornerShape(8.dp)
 
     fun picture(size: Dp) = RoundedCornerShape(size * 0.14f)
 }

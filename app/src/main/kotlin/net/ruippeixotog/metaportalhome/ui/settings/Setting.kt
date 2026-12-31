@@ -3,10 +3,6 @@ package net.ruippeixotog.metaportalhome.ui.settings
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.input.TextFieldLineLimits
-import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.Icon
@@ -15,9 +11,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import net.ruippeixotog.metaportalhome.ui.*
 
@@ -108,36 +101,3 @@ internal fun <T> Choice(
     ) {
         options.forEach { (name, value) -> Pill(name, chosen = chosen(value)) { onChoose(value) } }
     }
-
-/** A line of text to type, finished with the keyboard's Done. [hint] shows while it is empty. */
-@Composable
-internal fun Field(
-    text: TextFieldState,
-    type: KeyboardType,
-    modifier: Modifier = Modifier,
-    hint: String = "",
-    onDone: () -> Unit,
-) {
-    val p = LocalPalette.current
-    BasicTextField(
-        text,
-        modifier.fillMaxWidth().clip(Shapes.row).background(p.raised),
-        textStyle = Type.body.copy(color = p.ink),
-        lineLimits = TextFieldLineLimits.SingleLine,
-        cursorBrush = SolidColor(p.amber),
-        keyboardOptions =
-            KeyboardOptions(
-                autoCorrectEnabled = false,
-                keyboardType = type,
-                imeAction = ImeAction.Done,
-            ),
-        onKeyboardAction = { onDone() },
-        decorator = { inner ->
-            // Inside the field, so that a press on the padding also starts typing.
-            Box(Modifier.fillMaxWidth().padding(20.dp)) {
-                if (text.text.isEmpty()) Words(hint, Type.body, p.soft)
-                inner()
-            }
-        },
-    )
-}

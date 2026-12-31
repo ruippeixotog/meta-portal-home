@@ -25,7 +25,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -49,6 +53,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -60,6 +65,8 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
@@ -421,6 +428,39 @@ fun Slider(
             StrokeCap.Round,
         )
     }
+}
+
+/** A line of text to type, finished with the keyboard's Done. [hint] shows while it is empty. */
+@Composable
+fun Field(
+    text: TextFieldState,
+    type: KeyboardType,
+    modifier: Modifier = Modifier,
+    hint: String = "",
+    onDone: () -> Unit,
+) {
+    val p = LocalPalette.current
+    BasicTextField(
+        text,
+        modifier.fillMaxWidth().clip(Shapes.row).background(p.raised),
+        textStyle = Type.body.copy(color = p.ink),
+        lineLimits = TextFieldLineLimits.SingleLine,
+        cursorBrush = SolidColor(p.amber),
+        keyboardOptions =
+            KeyboardOptions(
+                autoCorrectEnabled = false,
+                keyboardType = type,
+                imeAction = ImeAction.Done,
+            ),
+        onKeyboardAction = { onDone() },
+        decorator = { inner ->
+            // Inside the field, so that a press on the padding also starts typing.
+            Box(Modifier.fillMaxWidth().padding(20.dp)) {
+                if (text.text.isEmpty()) Words(hint, Type.body, p.soft)
+                inner()
+            }
+        },
+    )
 }
 
 /** A name on the left and what it is on the right. */

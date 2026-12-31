@@ -21,11 +21,13 @@ import net.ruippeixotog.metaportalhome.core.calendarKey
 import net.ruippeixotog.metaportalhome.core.num
 import net.ruippeixotog.metaportalhome.core.sources.CalendarChoice
 import net.ruippeixotog.metaportalhome.core.sources.DemoCalendar
+import net.ruippeixotog.metaportalhome.core.sources.DemoDirections
 import net.ruippeixotog.metaportalhome.core.sources.DemoEnergy
 import net.ruippeixotog.metaportalhome.core.sources.DemoHome
 import net.ruippeixotog.metaportalhome.core.sources.DemoMusic
 import net.ruippeixotog.metaportalhome.core.sources.DemoStocks
 import net.ruippeixotog.metaportalhome.core.sources.DemoWeather
+import net.ruippeixotog.metaportalhome.core.sources.DirectionsSource
 import net.ruippeixotog.metaportalhome.core.sources.GoogleCalendar
 import net.ruippeixotog.metaportalhome.core.sources.HomeAssistant
 import net.ruippeixotog.metaportalhome.core.sources.HomeSource
@@ -34,6 +36,7 @@ import net.ruippeixotog.metaportalhome.core.sources.OpenMeteo
 import net.ruippeixotog.metaportalhome.core.sources.Source
 import net.ruippeixotog.metaportalhome.core.sources.Spotify
 import net.ruippeixotog.metaportalhome.core.sources.StockBoard
+import net.ruippeixotog.metaportalhome.core.sources.Tfl
 import net.ruippeixotog.metaportalhome.core.sources.YahooStocks
 import okhttp3.OkHttpClient
 
@@ -64,6 +67,9 @@ class Engine(
         config.sources.entries.firstOrNull { it.value is SourceConfig.HomeAssistant }?.key
 
     val houseSource: HomeSource? = house?.let { source(it) }
+
+    /** The first source of directions. The assistant uses it, and so do events with a location. */
+    val directions: String? = sourcesOf<DirectionsSource>().keys.firstOrNull()
 
     val assistantTools = AssistantTools(this, settings, houseTools(), scope)
 
@@ -120,6 +126,18 @@ class Engine(
             is SourceConfig.OpenMeteo ->
                 if (config.demo) DemoWeather()
                 else OpenMeteo(http, Place(source.latitude, source.longitude))
+            is SourceConfig.Tfl ->
+                if (config.demo) DemoDirections(source.places.keys)
+                else
+                    Tfl(
+                        http,
+                        { source.home ?: settings.place.value?.run { "$latitude,$longitude" } },
+                        source.places,
+                        config
+                            .widgetsOf<WidgetConfig.Directions>(key)
+                            .flatMap { it.shown(source.places.keys) }
+                            .toSet(),
+                    )
         }
 
     inline fun <reified S : Source> source(key: String): S = sources.getValue(key) as S

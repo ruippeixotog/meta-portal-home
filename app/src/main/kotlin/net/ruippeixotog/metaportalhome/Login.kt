@@ -49,7 +49,8 @@ private fun SourceConfig.account(key: String): Account? =
             Account(OAuthService.spotify(clientId, phonePage), "spotify:$key:$clientId")
         is SourceConfig.Stocks,
         is SourceConfig.Octopus,
-        is SourceConfig.OpenMeteo -> null
+        is SourceConfig.OpenMeteo,
+        is SourceConfig.Tfl -> null
     }
 
 /** Signs in and out of a layout's sources, one at a time. */

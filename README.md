@@ -10,6 +10,7 @@ A home screen and widget dashboard for the Facebook (Meta) Portal. It brings tog
 - **Weather:** now, by the hour and by the day, from Open-Meteo, with no account
 - **Google Calendar:** today, the next seven days, or a week in columns
 - **Stocks:** prices and charts, with no account
+- **Directions in London:** how to get to work, or to an event in the calendar, from Transport for London, with no account
 - **Octopus Energy:** half-hourly electricity prices, and answers about what you use and spend
 - **Spotify:** what is playing, on any speaker Spotify lists
 - **Backgrounds:** Miramar and London, drawn for every part of the day, or a plain one

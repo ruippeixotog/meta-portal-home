@@ -15,6 +15,7 @@ import net.ruippeixotog.metaportalhome.core.assistant.tools.Tariff
 import net.ruippeixotog.metaportalhome.core.assistant.tools.Tool
 import net.ruippeixotog.metaportalhome.core.assistant.tools.calendarTool
 import net.ruippeixotog.metaportalhome.core.assistant.tools.dashboardTools
+import net.ruippeixotog.metaportalhome.core.assistant.tools.directionsTool
 import net.ruippeixotog.metaportalhome.core.assistant.tools.electricityTool
 import net.ruippeixotog.metaportalhome.core.assistant.tools.energyTools
 import net.ruippeixotog.metaportalhome.core.assistant.tools.locationTool
@@ -74,7 +75,14 @@ class AssistantTools(
         val reading = scope.launch { refresh() }
         withTimeoutOrNull(if (houseFull.value == true) 1_000 else 2_500) { reading.join() }
         return house() +
-            listOfNotNull(location(), weather(), calendar(), stocks(), electricity()) +
+            listOfNotNull(
+                location(),
+                weather(),
+                calendar(),
+                stocks(),
+                electricity(),
+                directions(),
+            ) +
             energy()
     }
 
@@ -129,6 +137,8 @@ class AssistantTools(
                 }
         return if (all.isEmpty()) null else electricityTool(all)
     }
+
+    private fun directions(): Tool? = engine.directions?.let { directionsTool(engine.source(it)) }
 
     /** What the first energy account can tell. */
     private fun energy(): List<Tool> =

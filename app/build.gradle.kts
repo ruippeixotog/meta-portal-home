@@ -56,7 +56,7 @@ val checkDesign =
     tasks.register<CheckDesign>("checkDesign") {
         sources.from(
             fileTree("src/main/kotlin/net/ruippeixotog/metaportalhome/ui") {
-                exclude("Theme.kt", "WeatherArt.kt", "backgrounds/**")
+                exclude("Theme.kt", "WeatherArt.kt", "LineArt.kt", "backgrounds/**")
             },
         )
         report = layout.buildDirectory.file("reports/design.txt")

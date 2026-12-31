@@ -35,6 +35,8 @@ fun DetailBody(
         is Detail.Weather -> WeatherDetail(detail)
         is Detail.Rates -> RatesDetail(detail)
         is Detail.Event -> EventDetail(detail.event)
+        is Detail.Directions -> DirectionsDetail(detail)
+        is Detail.PlaceSearch -> PlaceSearchDetail(detail)
         is Detail.Stock -> StockDetail(detail)
         is Detail.SignInCode -> SignInCodeDetail(detail.code)
         is Detail.SignInScan -> SignInScanDetail(detail.scan)

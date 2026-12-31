@@ -10,6 +10,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
+import androidx.compose.material3.Icon
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -278,6 +279,7 @@ private fun WeekDay(day: LocalDate, today: Boolean, events: List<CalendarEvent>,
 
 @Composable
 internal fun EventDetail(e: CalendarEvent) {
+    val open = LocalOpen.current
     Column(Modifier.width(680.dp).verticalScroll(rememberScrollState())) {
         Heading(
             e.title,
@@ -295,7 +297,8 @@ internal fun EventDetail(e: CalendarEvent) {
             }
         }
         Spacer(Modifier.height(16.dp))
-        e.location?.let { Fact("Where", it) }
+        val way = e.directions()
+        if (way != null) PlaceBlock(way.to) { open(way) } else e.location?.let { Fact("Where", it) }
         e.meeting?.let { Fact("Call", "Google Meet") }
         if (e.guests.isNotEmpty())
             Fact(
@@ -307,6 +310,40 @@ internal fun EventDetail(e: CalendarEvent) {
             Words(it, Type.body.copy(lineHeight = 26.sp), soft, Modifier.padding(top = 16.dp), 40)
         }
     }
+}
+
+/** Where an event is, with a button to get there. */
+@Composable
+private fun PlaceBlock(place: String, onDirections: () -> Unit) =
+    Row(
+        Modifier.fillMaxWidth()
+            .padding(bottom = 12.dp)
+            .press(depth = 0.985f, onClick = onDirections)
+            .clip(Shapes.block)
+            .background(LocalPalette.current.raised)
+            .padding(start = 20.dp, top = 12.dp, end = 12.dp, bottom = 12.dp),
+        Arrangement.spacedBy(14.dp),
+        Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Rounded.Place, "Where", Modifier.size(24.dp), soft)
+        Words(place, Type.body, modifier = Modifier.weight(1f), lines = 3)
+        Pill("Directions", chosen = true, icon = Icons.Rounded.Directions, onClick = onDirections)
+    }
+
+/** The way to an event with a location, to be there by its start, and back after its end. */
+@Composable
+private fun CalendarEvent.directions(): Detail.Directions? {
+    val source = LocalEngine.current.directions ?: return null
+    val place = location?.takeUnless { "://" in it } ?: return null
+    val now = Instant.now()
+    return Detail.Directions(
+        source,
+        place,
+        title,
+        TripTime(start, arriving = true).takeIf { !allDay && it.at > now },
+        TripTime(end, arriving = false).takeIf { !allDay && it.at > now },
+        Detail.Event(this),
+    )
 }
 
 /** Which calendars one widget shows. */

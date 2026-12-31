@@ -439,6 +439,85 @@ class DemoCalendar(zone: ZoneId = ZoneId.systemDefault()) : CalendarSource {
         )
 }
 
+/** The same sample journeys to anywhere. */
+class DemoDirections(override val places: Collection<String>) : DirectionsSource {
+    override val ways = MutableStateFlow(emptyMap<String, Directions>())
+
+    override suspend fun run() {
+        while (true) {
+            ways.value = places.associateWith { directions(it) }
+            delay(60_000)
+        }
+    }
+
+    override suspend fun search(text: String) = listOf(TripEnd(text, "Sample address", text))
+
+    override suspend fun directions(to: String, from: String, time: TripTime?): Directions {
+        val now = Instant.now().truncatedTo(ChronoUnit.MINUTES)
+        val start = time?.at?.minusSeconds(if (time.arriving) 3_000 else 0) ?: now
+        fun walk(minutes: Long, a: String, b: String) =
+            minutes to Leg(Transport.WALK, null, a, b, start, start)
+        fun ride(
+            minutes: Long,
+            by: Transport,
+            line: Line,
+            a: String,
+            b: String,
+            towards: String,
+            stops: Int,
+        ) = minutes to Leg(by, line, a, b, start, start, towards, stops = stops)
+        fun journey(wait: Long, pence: Int, vararg parts: Pair<Long, Leg>): Journey {
+            var at = start.plusSeconds(wait * 60)
+            val legs = parts.map { (minutes, leg) ->
+                val from = at
+                at = at.plusSeconds(minutes * 60)
+                leg.copy(start = from, end = at)
+            }
+            return Journey(legs, pence)
+        }
+        val central = Line("central", "Central")
+        val district = Line("district", "District")
+        val elizabeth = Line("elizabeth", "Elizabeth")
+        val bus = Line("25", "25")
+        return Directions(
+            TripEnd(from, null, from),
+            TripEnd(to, "Sample address", to),
+            listOf(
+                journey(
+                    3,
+                    310,
+                    walk(6, from, "Stratford"),
+                    ride(3, Transport.TUBE, central, "Stratford", "Mile End", "West Ruislip", 1),
+                    ride(11, Transport.TUBE, district, "Mile End", "Tower Hill", "Richmond", 4),
+                    walk(8, "Tower Hill", to),
+                ),
+                journey(
+                    5,
+                    360,
+                    walk(8, from, "Stratford"),
+                    ride(
+                        10,
+                        Transport.ELIZABETH,
+                        elizabeth,
+                        "Stratford",
+                        "Farringdon",
+                        "Paddington",
+                        3,
+                    ),
+                    walk(14, "Farringdon", to),
+                ),
+                journey(
+                    4,
+                    185,
+                    walk(2, from, "High Street"),
+                    ride(38, Transport.BUS, bus, "High Street", "City", "Holborn Circus", 27),
+                    walk(3, "City", to),
+                ),
+            ),
+        )
+    }
+}
+
 class DemoStocks : StockSource {
     override suspend fun quote(symbol: String, range: StockRange): Quote {
         val random = Random(symbol.hashCode() * 31 + range.ordinal)

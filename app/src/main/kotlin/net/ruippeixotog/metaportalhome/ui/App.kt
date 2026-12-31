@@ -316,9 +316,7 @@ fun App(
                     detail,
                     {
                         if (detail is Detail.SignIn) engine.login.cancel()
-                        detail =
-                            if (detail == Detail.Voices) Detail.Settings(SettingsSection.ASSISTANT)
-                            else null
+                        detail = detail?.parent
                     },
                 ) {
                     DetailBody(it, settings, layout, background, sun, idleAfter)
@@ -368,7 +366,10 @@ private fun Sheet(detail: Detail?, close: () -> Unit, content: @Composable (Deta
             // Leaves room for the keyboard.
             if (
                 (detail ?: last).let {
-                    it is Detail.SignInPage || it is Detail.SignInForm || it is Detail.GeminiKey
+                    it is Detail.SignInPage ||
+                        it is Detail.SignInForm ||
+                        it is Detail.GeminiKey ||
+                        it is Detail.PlaceSearch
                 }
             )
                 Alignment.TopCenter

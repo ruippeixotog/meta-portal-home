@@ -232,6 +232,22 @@ sealed interface SourceConfig {
         override val title
             get() = name ?: "Weather"
     }
+
+    /**
+     * Public transport in London. [home] and each of the [places], by their names, are an address,
+     * a postcode, a station, or a latitude and longitude. Without [home], it is where the first
+     * Home Assistant says.
+     */
+    @Serializable
+    @SerialName("tfl")
+    data class Tfl(
+        override val name: String? = null,
+        val home: String? = null,
+        val places: Map<String, String> = emptyMap(),
+    ) : SourceConfig {
+        override val title
+            get() = name ?: "Transport for London"
+    }
 }
 
 @Serializable
@@ -444,6 +460,19 @@ sealed interface WidgetConfig {
         val title: String = "Markets",
     ) : WidgetConfig
 
+    /** The ways from home to some of the source's [places], by name, or to all when empty. */
+    @Serializable
+    @SerialName("directions")
+    data class Directions(
+        override val at: List<Int>,
+        override val size: List<Int>,
+        override val source: String,
+        val places: List<String> = emptyList(),
+    ) : WidgetConfig {
+        /** The names it shows, out of [all] those of its source. */
+        fun shown(all: Collection<String>): Collection<String> = places.ifEmpty { all }
+    }
+
     @Serializable
     @SerialName("music")
     data class Music(
@@ -575,6 +604,17 @@ object ConfigParser {
                     "sources.$key.tariff: '${source.tariff}' is not a tariff's code, such as E-1R-AGILE-24-10-01-C",
                 )
         }
+        for ((key, source) in config.sources) {
+            if (source !is SourceConfig.Tfl) continue
+            if (
+                source.home == null &&
+                    config.sources.values.none { it is SourceConfig.HomeAssistant }
+            )
+                fail("sources.$key.home: is needed without a Home Assistant")
+            if (source.home?.isBlank() == true) fail("sources.$key.home: is empty")
+            if (source.places.any { (name, where) -> name.isBlank() || where.isBlank() })
+                fail("sources.$key.places: each needs a name and an address")
+        }
         for (type in AccountType.entries) checkAccounts(type, config)
         for (page in config.pages) checkPage(page, config)
     }
@@ -640,11 +680,18 @@ object ConfigParser {
                     is WidgetConfig.Stocks -> source is SourceConfig.Stocks
                     is WidgetConfig.Weather -> source is SourceConfig.OpenMeteo
                     is WidgetConfig.Music -> source is SourceConfig.Spotify
+                    is WidgetConfig.Directions -> source is SourceConfig.Tfl
                     is WidgetConfig.EnergyRates ->
                         source is SourceConfig.Octopus || source is SourceConfig.HomeAssistant
                     else -> source is SourceConfig.HomeAssistant
                 }
             if (!ok) fail("$where: source '$key' is of the wrong type for this widget")
+            if (widget is WidgetConfig.Directions && source is SourceConfig.Tfl) {
+                if (source.places.isEmpty())
+                    fail("$where: source '$key' needs places to show the way to")
+                val unknown = widget.places.firstOrNull { it !in source.places }
+                if (unknown != null) fail("$where: source '$key' has no place called '$unknown'")
+            }
             if (widget is WidgetConfig.EnergyRates) {
                 val fromHome = source is SourceConfig.HomeAssistant
                 if (fromHome && widget.today == null)

@@ -2,6 +2,7 @@ package net.ruippeixotog.metaportalhome.core.assistant.tools
 
 import kotlinx.serialization.json.*
 import net.ruippeixotog.metaportalhome.core.sources.CalendarEvent
+import net.ruippeixotog.metaportalhome.core.sources.Directions
 import net.ruippeixotog.metaportalhome.core.sources.Quote
 import net.ruippeixotog.metaportalhome.core.sources.WeatherReport
 
@@ -14,6 +15,8 @@ sealed interface Card {
     data class Events(val events: List<CalendarEvent>) : Card
 
     data class Prices(val quotes: List<Quote>) : Card
+
+    data class Way(val directions: Directions) : Card
 }
 
 /**
