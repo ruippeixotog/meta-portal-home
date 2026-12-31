@@ -105,7 +105,7 @@ A `Card` has 20 dp of padding, and a sheet has 36 dp. Leave 8 to 12 dp between c
 ## A detail view
 
 - Start with `Heading`: the name, then how it is now. It leaves room for the close button.
-- Put the switch at the end of the heading, when there is one.
+- Put the switch at the end of the heading, when there is one. A choice that has to be saved has its **Save** there.
 - Put a `Type.label` in `soft` over each group of controls.
 
 ## Check it

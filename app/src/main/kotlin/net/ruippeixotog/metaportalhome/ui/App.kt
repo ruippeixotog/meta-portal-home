@@ -207,8 +207,16 @@ fun App(
         LocalGuard provides guard,
         LocalSight provides sight,
         LocalAssistant provides
-            remember(hearing, geminiKey, speech) {
-                AssistantControls(hearing, geminiKey, speech, askPermission)
+            remember(hearing, geminiKey, speech, key, config) {
+                AssistantControls(
+                    hearing,
+                    geminiKey,
+                    speech,
+                    { other, onSound ->
+                        if (key != null) hearing.sample(key, config.assistant, other, onSound)
+                    },
+                    askPermission,
+                )
             },
         LocalOpen provides { detail = it },
         LocalSignIn provides { key -> engine.login.start(key, open = browse) },
@@ -308,7 +316,9 @@ fun App(
                     detail,
                     {
                         if (detail is Detail.SignIn) engine.login.cancel()
-                        detail = null
+                        detail =
+                            if (detail == Detail.Voices) Detail.Settings(SettingsSection.ASSISTANT)
+                            else null
                     },
                 ) {
                     DetailBody(it, settings, layout, background, sun, idleAfter)

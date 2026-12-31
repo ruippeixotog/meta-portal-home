@@ -156,26 +156,53 @@ class GeminiLive(
 
     private suspend fun search(question: String): String {
         val now = DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.UK).format(LocalDate.now())
-        val connection =
-            Connection(
+        val text = StringBuilder()
+        ask(
+            setup(
+                searchModel,
+                "Today is $now. Always search the web, and answer with the facts found, in one or two short sentences.",
+                emptyList(),
+                search = true,
+            ),
+            question,
+        ) {
+            if (it is LiveEvent.Said) text.append(it.text)
+        }
+        return text.toString().trim()
+    }
+
+    /**
+     * Says a short phrase as [speech], and gives its sound to [play] as it arrives. Throws
+     * [LiveProblem] when it can't.
+     */
+    suspend fun sample(speech: Speech, play: (ByteArray) -> Unit) {
+        withTimeoutOrNull(SAMPLE_MS) {
+            ask(
                 setup(
-                    searchModel,
-                    "Today is $now. Always search the web, and answer with the facts found, in one or two short sentences.",
+                    model,
+                    "Read aloud exactly the text you are given, in ${speech.accent.title} English, and say nothing else.",
                     emptyList(),
-                    search = true,
+                    search = false,
+                    speech,
                 ),
-            )
+                SAMPLE,
+            ) {
+                if (it is LiveEvent.Sound) play(it.pcm)
+            }
+        } ?: throw LiveProblem(UNREACHABLE)
+    }
+
+    /** Holds a conversation of a single [request], and gives the answer to [onEvent]. */
+    private suspend fun ask(setup: JsonObject, request: String, onEvent: (LiveEvent) -> Unit) {
+        val connection = Connection(setup)
         ready(connection)
         try {
-            connection.tell(question)
-            val text = StringBuilder()
+            connection.tell(request)
             for (event in connection.events) when (event) {
-                is LiveEvent.Said -> text.append(event.text)
-                LiveEvent.TurnDone -> break
+                LiveEvent.TurnDone -> return
                 is LiveEvent.Closed -> throw LiveProblem(event.problem ?: UNREACHABLE)
-                else -> Unit
+                else -> onEvent(event)
             }
-            return text.toString().trim()
         } finally {
             connection.close()
         }
@@ -264,6 +291,10 @@ class GeminiLive(
     companion object {
         private const val DAY_MS = 24 * 60 * 60_000L
         private const val SEARCH_MS = 18_000L
+        private const val SAMPLE_MS = 15_000L
+        /** Its vowels differ between the accents of English. */
+        internal const val SAMPLE =
+            "Hello, this is how I sound. You can't ask for a better afternoon!"
         /**
          * The silence that ends what the person says. Gemini starts to answer after it, and starts
          * over when they go on, so it is longer than a pause for thought.

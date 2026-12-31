@@ -46,11 +46,15 @@ import net.ruippeixotog.metaportalhome.core.assistant.Speech
 import net.ruippeixotog.metaportalhome.core.assistant.Talk
 import net.ruippeixotog.metaportalhome.core.assistant.tools.Card
 
-/** The voice assistant's parts that the screen needs. */
+/**
+ * The voice assistant's parts that the screen needs. It sounds as [speech], and [sample] plays how
+ * another would sound.
+ */
 class AssistantControls(
     val hearing: Hearing,
     val key: GeminiKey,
     val speech: Speech,
+    val sample: suspend (Speech, onSound: () -> Unit) -> Unit,
     val askPermission: () -> Unit,
 )
 

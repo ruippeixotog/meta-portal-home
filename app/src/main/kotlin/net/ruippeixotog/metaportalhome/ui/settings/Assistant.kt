@@ -96,8 +96,12 @@ internal fun AssistantSettings(settings: Settings) {
             Toggle(followUps, "Keep listening after an answer", settings::setFollowUps)
         }
         Setting("Voice", voiceTitle(speech.voice)) { Pill("Change") { open(Detail.Voices) } }
-        Group("English accent", "A new voice or accent starts with the next conversation") {
-            Choice(accents, { it == speech.accent }, settings::setAccent)
+        val sampler = rememberSampler("Press one to choose it and hear it")
+        Group("English accent", sampler.state.text, sampler.state.color) {
+            Choice(accents, { it == speech.accent }) {
+                settings.setAccent(it)
+                sampler.play(speech.copy(accent = it))
+            }
         }
         houseFull?.let {
             Setting(
@@ -128,13 +132,20 @@ internal fun AssistantSettings(settings: Settings) {
     }
 }
 
-/** Every voice to choose from. Choosing one goes back to the settings. */
+/** Every voice to choose from. Pressing one plays a sample, and it is used once saved. */
 @Composable
 internal fun VoicesDetail(settings: Settings) {
-    val chosen = LocalAssistant.current.speech.voice
+    val speech = LocalAssistant.current.speech
     val open = LocalOpen.current
+    val sampler = rememberSampler("Press one to hear it")
+    var chosen by remember { mutableStateOf(speech.voice) }
     Column(Modifier.width(920.dp)) {
-        Heading("Voice", "You can listen to them at aistudio.google.com/live")
+        Heading("Voice", sampler.state.text, sampler.state.color) {
+            ActionButton("Save", main = true, enabled = chosen != speech.voice) {
+                settings.setVoice(chosen)
+                open(Detail.Settings(SettingsSection.ASSISTANT))
+            }
+        }
         Column(
             Modifier.verticalScroll(rememberScrollState()),
             Arrangement.spacedBy(20.dp),
@@ -143,8 +154,8 @@ internal fun VoicesDetail(settings: Settings) {
                 Column {
                     Words(title, Type.label, soft, Modifier.padding(bottom = 10.dp))
                     Choice(voices.keys.map { voiceTitle(it) to it }, { it == chosen }) {
-                        settings.setVoice(it)
-                        open(Detail.Settings(SettingsSection.ASSISTANT))
+                        chosen = it
+                        sampler.play(speech.copy(voice = it))
                     }
                 }
             }

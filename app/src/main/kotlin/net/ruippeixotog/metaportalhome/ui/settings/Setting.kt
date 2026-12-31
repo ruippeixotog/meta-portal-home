@@ -21,15 +21,23 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import net.ruippeixotog.metaportalhome.ui.*
 
-/** What is set in a section, in a few words. [wrong] when it needs attention. */
-internal class Summary(val text: String, val wrong: Boolean = false)
+/** How something is set or going, in a few words. [wrong] when it needs attention. */
+internal class Summary(val text: String, val wrong: Boolean = false) {
+    val color
+        @Composable get() = if (wrong) LocalPalette.current.bad else soft
+}
 
 /** A setting too large for a row, under its [title]. */
 @Composable
-internal fun Group(title: String, note: String? = null, content: @Composable () -> Unit) =
+internal fun Group(
+    title: String,
+    note: String? = null,
+    noteColor: Color = soft,
+    content: @Composable () -> Unit,
+) =
     Column(Modifier.fillMaxWidth().padding(bottom = 26.dp)) {
         Words(title, Type.title)
-        if (note != null) Words(note, Type.label, soft, lines = 2)
+        if (note != null) Words(note, Type.label, noteColor, lines = 2)
         Box(Modifier.padding(top = 10.dp)) { content() }
     }
 

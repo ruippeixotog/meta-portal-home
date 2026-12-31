@@ -23,9 +23,13 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runInterruptible
@@ -35,6 +39,7 @@ import kotlinx.coroutines.withContext
 import net.ruippeixotog.metaportalhome.core.AssistantConfig
 import net.ruippeixotog.metaportalhome.core.assistant.Assistant
 import net.ruippeixotog.metaportalhome.core.assistant.GeminiLive
+import net.ruippeixotog.metaportalhome.core.assistant.LiveProblem
 import net.ruippeixotog.metaportalhome.core.assistant.Memory
 import net.ruippeixotog.metaportalhome.core.assistant.SentenceStart
 import net.ruippeixotog.metaportalhome.core.assistant.Speech
@@ -120,6 +125,47 @@ class Hearing(private val context: Context, private val http: OkHttpClient) {
         current.value?.undo()
     }
 
+    @Synchronized
+    private fun gemini(key: String, config: AssistantConfig): GeminiLive {
+        val access = listOf(key, config.model, config.searchModel)
+        return gemini?.takeIf { it.first == access }?.second
+            ?: GeminiLive(http, key, config.model, config.searchModel).also {
+                gemini = access to it
+            }
+    }
+
+    /**
+     * Plays a phrase said as [speech], and calls [onSound] as its sound arrives. Returns when it
+     * has been heard, or as soon as there is a conversation. Throws [LiveProblem] when it can't be
+     * played.
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    suspend fun sample(
+        key: String,
+        config: AssistantConfig,
+        speech: Speech,
+        onSound: () -> Unit,
+    ) {
+        talk
+            .map { it != null }
+            .distinctUntilChanged()
+            .transformLatest { talking ->
+                if (!talking)
+                    Speaker().use { speaker ->
+                        overMusic {
+                            gemini(key, config).sample(speech) {
+                                onSound()
+                                speaker.play(it)
+                            }
+                            speaker.finish()
+                        }
+                    }
+                emit(Unit)
+            }
+            .flowOn(Dispatchers.IO)
+            .first()
+    }
+
     /**
      * Runs while the microphone may be used. Unless it should [wake] to a phrase, it opens only for
      * conversations started by touch. [followUps] tells whether these go on after an answer, and
@@ -136,12 +182,6 @@ class Hearing(private val context: Context, private val http: OkHttpClient) {
         withContext(Dispatchers.IO) {
             val speaker = Speaker()
             val phrases = config.wakePhrases
-            val access = listOf(key, config.model, config.searchModel)
-            val gemini =
-                gemini?.takeIf { it.first == access }?.second
-                    ?: GeminiLive(http, key, config.model, config.searchModel).also {
-                        gemini = access to it
-                    }
             val assistant =
                 Assistant(
                     speaker,
@@ -153,7 +193,7 @@ class Hearing(private val context: Context, private val http: OkHttpClient) {
                     config.remember,
                     approval = config::approvalOf,
                     speech = speech,
-                    open = gemini::open,
+                    open = gemini(key, config)::open,
                 )
             current.value = assistant
             asked.value = false
@@ -299,6 +339,14 @@ class Hearing(private val context: Context, private val http: OkHttpClient) {
         speaker: Speaker,
         sound: Channel<ByteArray>,
     ) = launch {
+        overMusic {
+            speaker.chime()
+            assistant.converse(sound)
+        }
+    }
+
+    /** Turns down whatever else is playing during [speak]. */
+    private suspend fun overMusic(speak: suspend () -> Unit) {
         val audio = context.getSystemService(AudioManager::class.java)
         val focus =
             AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
@@ -311,8 +359,7 @@ class Hearing(private val context: Context, private val http: OkHttpClient) {
                 .build()
         audio.requestAudioFocus(focus)
         try {
-            speaker.chime()
-            assistant.converse(sound)
+            speak()
         } finally {
             audio.abandonAudioFocusRequest(focus)
         }

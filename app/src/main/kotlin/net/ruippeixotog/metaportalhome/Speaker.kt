@@ -13,7 +13,7 @@ import net.ruippeixotog.metaportalhome.core.assistant.GeminiLive
 import net.ruippeixotog.metaportalhome.core.assistant.Voice
 
 /** Plays the assistant's voice as it arrives. */
-class Speaker : Voice {
+class Speaker : Voice, AutoCloseable {
     private val buffer =
         AudioTrack.getMinBufferSize(
                 RATE,
@@ -117,7 +117,7 @@ class Speaker : Voice {
         )
     }
 
-    fun close() {
+    override fun close() {
         closed = true
         stop()
         queue.put(round to ByteArray(0))

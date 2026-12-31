@@ -445,7 +445,9 @@ Anyone who talks to the Portal can ask about any of the accounts.
 
 ### Choose its voice
 
-Choose one of Gemini's 30 voices under **Settings → Voice assistant → Voice**, and its accent under **English accent**. You can [listen to the voices](https://docs.cloud.google.com/text-to-speech/docs/chirp3-hd) on Google's site. A change starts with the next conversation.
+Under **Settings → Voice assistant → Voice**, press any of Gemini's 30 voices to hear it, then **Save** to use it. Under **English accent**, pressing an accent chooses it and plays it. A change starts with the next conversation.
+
+Each sample is a short phrase that Gemini says, and counts towards the key's limits like any conversation. The microphone isn't used for it.
 
 The accent is for English only. The assistant answers other languages as they are spoken in the Portal's time zone, or as you speak them.
 

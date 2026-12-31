@@ -121,7 +121,7 @@ private fun SectionTab(
         Icon(section.icon, null, Modifier.size(26.dp), if (chosen) p.ink else p.soft)
         Column {
             Words(section.title, Type.title)
-            Words(summary.text, Type.label, if (summary.wrong) p.bad else p.soft)
+            Words(summary.text, Type.label, summary.color)
         }
     }
 }

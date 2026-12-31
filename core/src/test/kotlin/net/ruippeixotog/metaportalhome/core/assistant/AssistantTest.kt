@@ -672,6 +672,38 @@ class GeminiLiveTest {
         }
 
     @Test
+    fun `a sample is one phrase in the chosen voice`() {
+        val asked = mutableListOf<String>()
+        withServer(
+            { s, model, search ->
+                assertEquals("models/talker" to false, model to search)
+                s.send("""{"setupComplete":{}}""")
+            },
+            { s, text ->
+                asked += text
+                s.send(
+                    """{"serverContent":{"modelTurn":{"parts":[{"inlineData":{"mimeType":"audio/pcm","data":"AQI="}}]},"turnComplete":true}}""",
+                )
+            },
+        ) { gemini, server ->
+            val heard = mutableListOf<Byte>()
+            gemini.sample(speech) { heard += it.toList() }
+            assertEquals(listOf<Byte>(1, 2), heard)
+            assertEquals(listOf(GeminiLive.SAMPLE), asked)
+            assertEquals(1, server.requestCount)
+        }
+    }
+
+    @Test
+    fun `a sample that can't be played is explained`() =
+        withServer({ s, _, _ -> s.close(1011, quota) }) { gemini, _ ->
+            assertTrue(
+                "limit" in
+                    kotlin.test.assertFailsWith<LiveProblem> { gemini.sample(speech) {} }.message!!,
+            )
+        }
+
+    @Test
     fun `a used up limit is explained`() =
         withServer({ s, _, _ -> s.close(1011, quota) }) { gemini, _ ->
             assertTrue(
