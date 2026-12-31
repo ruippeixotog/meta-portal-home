@@ -133,7 +133,8 @@ interface Voice {
 
 /**
  * How long a conversation waits, in milliseconds. [reply] is for the assistant to take up what was
- * heard after an answer, which may not have been meant for it.
+ * heard after an answer, which may not have been meant for it. [pause] is the quiet after which the
+ * person has finished speaking.
  */
 data class Patience(
     val connect: Long = 10_000,
@@ -145,7 +146,7 @@ data class Patience(
     val approval: Long = 20_000,
     val transcript: Long = 2_000,
     val problem: Long = 6_000,
-    val pause: Long = 1_000,
+    val pause: Long = GeminiLive.END_OF_SPEECH_MS,
 )
 
 /**

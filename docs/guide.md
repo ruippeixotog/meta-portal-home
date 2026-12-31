@@ -451,6 +451,8 @@ Use English phrases of two to four words, whatever language you speak afterwards
 
 ### Go on after an answer
 
+Your question ends after about a second of silence, so you can pause briefly in the middle of it.
+
 The assistant listens for five seconds after each answer, and you can talk over it. It is told to respond only to what is meant for it, and to ignore people talking to each other. It can still get this wrong, for example when you ask somebody else to turn off a light.
 
 To be sure that it never answers by mistake, turn off **Settings → Voice assistant → Keep listening after an answer**. It then needs the wake phrase or the microphone button each time, except to answer something it asked you. You can say the wake phrase while it speaks to ask something else.

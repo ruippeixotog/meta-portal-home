@@ -264,6 +264,11 @@ class GeminiLive(
     companion object {
         private const val DAY_MS = 24 * 60 * 60_000L
         private const val SEARCH_MS = 18_000L
+        /**
+         * The silence that ends what the person says. Gemini starts to answer after it, and starts
+         * over when they go on, so it is longer than a pause for thought.
+         */
+        const val END_OF_SPEECH_MS = 1_200L
         internal const val UNREACHABLE = "Gemini can’t be reached"
         private const val LIMIT = "Gemini’s limit is used up for now. Try again later"
         internal const val ENDED = "Gemini ended the conversation. Try again"
@@ -312,7 +317,7 @@ class GeminiLive(
                     putJsonObject("outputAudioTranscription") {}
                     putJsonObject("realtimeInputConfig") {
                         putJsonObject("automaticActivityDetection") {
-                            put("silenceDurationMs", 700)
+                            put("silenceDurationMs", END_OF_SPEECH_MS)
                         }
                     }
                 }
