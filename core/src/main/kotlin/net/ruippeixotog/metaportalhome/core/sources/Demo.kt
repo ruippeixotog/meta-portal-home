@@ -579,7 +579,7 @@ class DemoMusic : MusicSource {
         )
     override val playback =
         MutableStateFlow<Playback?>(
-            Playback(song, true, 70_000, 305_000, System.currentTimeMillis(), speakers.value[0]),
+            Playback(song, true, Position(70_000, 305_000), speakers.value[0]),
         )
     override val speaker: Speaker
         get() = playback.value?.speaker ?: speakers.value[0]
@@ -590,13 +590,12 @@ class DemoMusic : MusicSource {
         listOf(Music(words, words, "Sample data"))
 
     override suspend fun play(music: Music, on: Speaker?) {
-        playback.value =
-            Playback(music, true, 0, 200_000, System.currentTimeMillis(), on ?: speaker)
+        playback.value = Playback(music, true, Position(0, 200_000), on ?: speaker)
     }
 
     private fun show(change: (Playback) -> Playback) = playback.update { old ->
         old?.let {
-            change(it.copy(position = it.positionNow(), at = System.currentTimeMillis()))
+            change(it.copy(position = it.position.renewed(it.playing)))
         }
     }
 
@@ -617,4 +616,52 @@ class DemoMusic : MusicSource {
     override suspend fun moveTo(speaker: Speaker) = show { it.copy(speaker = speaker) }
 
     override suspend fun image(url: String): ByteArray? = null
+}
+
+/** The same sample videos for any search. */
+class DemoVideos : VideoFinder {
+    override suspend fun search(words: String) =
+        listOf(
+                "Big Buck Bunny" to "Blender",
+                "Sintel" to "Blender",
+                "Carbonara, step by step" to "Sample kitchen",
+                "Ten minutes of stretching" to "Sample studio",
+                "How bridges are built, and why some of them move in the wind" to "Sample school",
+            )
+            .map { (title, by) -> Video(title, title, by) } +
+            Video("live", "The harbour, right now", "Sample cameras", live = true)
+
+    override suspend fun image(url: String): ByteArray? = null
+}
+
+/** A screen that only pretends to play. */
+class DemoScreen(name: String) : VideoScreen {
+    override val id = name
+    override val state = MutableStateFlow(ScreenState(name, true, volume = 30))
+
+    override suspend fun play(video: Video) = show {
+        Showing(video.title, video.by, true, Position(0, 634_000).takeIf { !video.live })
+    }
+
+    private fun show(change: (Showing?) -> Showing?) = state.update {
+        it.copy(now = change(it.now))
+    }
+
+    private fun setPlaying(playing: Boolean) = show {
+        it?.copy(playing = playing, position = it.position?.renewed(it.playing))
+    }
+
+    override suspend fun resume() = setPlaying(true)
+
+    override suspend fun pause() = setPlaying(false)
+
+    override suspend fun stop() = show { null }
+
+    override suspend fun seek(time: Long) = show {
+        it?.copy(position = it.position?.movedTo(time))
+    }
+
+    override suspend fun setVolume(percent: Int) = state.update { it.copy(volume = percent) }
+
+    override suspend fun image(art: String): ByteArray? = null
 }

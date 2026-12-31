@@ -6,7 +6,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ChevronRight
@@ -19,14 +18,10 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import java.io.IOException
 import java.time.Instant
@@ -185,43 +180,14 @@ private suspend fun <T> untilFound(onProblem: (String?) -> Unit, ask: suspend ()
 internal fun PlaceSearchDetail(d: Detail.PlaceSearch) {
     val source = LocalEngine.current.source<DirectionsSource>(d.source)
     val open = LocalOpen.current
-    val text = rememberTextFieldState(d.text)
-    val focus = remember { FocusRequester() }
-    val keyboard = LocalFocusManager.current
     var found by remember { mutableStateOf<List<TripEnd>?>(null) }
     var problem by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) {
-        if (d.text.isEmpty()) focus.requestFocus()
-        else found = untilFound({ problem = it }) { source.search(d.text) }
-    }
-    val search = {
-        val typed = text.text.trim().toString()
-        if (typed.isNotEmpty()) {
-            keyboard.clearFocus()
-            open(d.copy(text = typed))
-        }
+        if (d.text.isNotEmpty()) found = untilFound({ problem = it }) { source.search(d.text) }
     }
     Column(Modifier.width(720.dp)) {
         Heading("Where to?", "Anywhere in London")
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Field(
-                text,
-                KeyboardType.Text,
-                Modifier.weight(1f).focusRequester(focus),
-                "A place, station, address or postcode",
-                search,
-            )
-            IconButton(
-                Icons.Rounded.Search,
-                "Search",
-                size = 56.dp,
-                look = Look.STRONG,
-                onClick = search,
-            )
-        }
+        SearchField(d.text, "A place, station, address or postcode") { open(d.copy(text = it)) }
         if (d.text.isEmpty()) return@Column
         val places = found
         if (places.isNullOrEmpty())

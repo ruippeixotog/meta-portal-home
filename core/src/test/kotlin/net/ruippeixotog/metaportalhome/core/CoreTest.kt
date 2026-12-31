@@ -106,6 +106,28 @@ class ConfigTest {
                     page(clock).replace("url:", "clean_twice: {switch.twice: vacuum.a}, url:"),
                 ),
         )
+        fun youtube(settings: String, home: String = "") =
+            "sources: {${home}y: {type: youtube$settings}}\npages: [{title: Home, widgets: []}]"
+        val home = "h: {type: homeassistant, url: 'http://home:8123'}, "
+        ConfigParser.parse(youtube(", api_key: k"))
+        ConfigParser.parse(youtube(", api_key: k, screens: [media_player.tv]", home))
+        assertContains(message(youtube("")), "sources.y.api_key: is needed")
+        assertContains(
+            message(youtube(", api_key: k, screens: [light.a]", home)),
+            "'light.a' is not a media player",
+        )
+        assertContains(
+            message(youtube(", api_key: k, screens: [media_player.tv]")),
+            "need a Home Assistant",
+        )
+        fun limited(volumes: String) =
+            youtube(", api_key: k, screens: [media_player.tv], max_volume: {$volumes}", home)
+        ConfigParser.parse(limited("media_player.tv: 20"))
+        assertContains(message(limited("media_player.tv: 0")), "must be from 1 to 100")
+        assertContains(
+            message(limited("media_player.other: 20")),
+            "'media_player.other' is not one of the screens",
+        )
         message("not a dashboard")
         message("")
     }

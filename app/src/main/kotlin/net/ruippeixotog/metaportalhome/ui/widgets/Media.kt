@@ -20,11 +20,21 @@ import net.ruippeixotog.metaportalhome.ui.*
 @Composable
 internal fun rememberPicture(source: String, path: String?): ImageBitmap? {
     val home = home(source)
-    return produceState<ImageBitmap?>(null, home, path) {
+    return rememberPicture(home, path, home::image)
+}
+
+/** The picture at a [path] that [from] can [read], or null while there is none. */
+@Composable
+internal fun rememberPicture(
+    from: Any?,
+    path: String?,
+    read: suspend (String) -> ByteArray?,
+): ImageBitmap? =
+    produceState<ImageBitmap?>(null, from, path) {
             value = path?.let {
                 withContext(Dispatchers.IO) {
                     runCatching {
-                        home.image(it)?.let { bytes ->
+                        read(it)?.let { bytes ->
                             BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
                         }
                     }
@@ -33,7 +43,6 @@ internal fun rememberPicture(source: String, path: String?): ImageBitmap? {
             }
         }
         .value
-}
 
 @Composable
 internal fun MediaWidget(w: WidgetConfig.Media, modifier: Modifier) {

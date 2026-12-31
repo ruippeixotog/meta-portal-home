@@ -6,7 +6,6 @@ import java.time.OffsetDateTime
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.channels.Channel
@@ -18,7 +17,6 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonArray
@@ -41,6 +39,7 @@ import net.ruippeixotog.metaportalhome.core.json
 import net.ruippeixotog.metaportalhome.core.num
 import net.ruippeixotog.metaportalhome.core.obj
 import net.ruippeixotog.metaportalhome.core.objects
+import net.ruippeixotog.metaportalhome.core.picture
 import net.ruippeixotog.metaportalhome.core.str
 import net.ruippeixotog.metaportalhome.core.strings
 import okhttp3.OkHttpClient
@@ -408,13 +407,9 @@ class HomeAssistant(
 
     /** Fetches a picture by the path an entity gives, which carries its own access. */
     override suspend fun image(path: String): ByteArray? =
-        withContext(Dispatchers.IO) {
-            runCatching {
-                val url = if (path.startsWith("http")) path else base + path
-                http.newCall(Request.Builder().url(url).build()).execute().use {
-                    if (it.isSuccessful) it.body?.bytes() else null
-                }
-            }
-                .getOrNull()
+        try {
+            http.picture(if (path.startsWith("http")) path else base + path)
+        } catch (_: IOException) {
+            null
         }
 }

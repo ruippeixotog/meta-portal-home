@@ -369,7 +369,8 @@ private fun Sheet(detail: Detail?, close: () -> Unit, content: @Composable (Deta
                     it is Detail.SignInPage ||
                         it is Detail.SignInForm ||
                         it is Detail.GeminiKey ||
-                        it is Detail.PlaceSearch
+                        it is Detail.PlaceSearch ||
+                        it is Detail.VideoSearch
                 }
             )
                 Alignment.TopCenter
@@ -389,7 +390,7 @@ private fun Sheet(detail: Detail?, close: () -> Unit, content: @Composable (Deta
                     Modifier.align(Alignment.TopEnd).padding(24.dp),
                     56.dp,
                     Look.RAISED,
-                    close,
+                    onClick = close,
                 )
             }
         }

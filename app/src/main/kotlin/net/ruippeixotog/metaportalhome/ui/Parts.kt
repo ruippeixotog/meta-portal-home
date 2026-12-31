@@ -30,6 +30,9 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -45,10 +48,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -63,6 +67,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -119,7 +124,12 @@ fun Words(
         overflow = TextOverflow.Ellipsis,
     )
 
-/** A press that answers under the finger by settling back slightly. */
+/** How opaque a control is while it can't be pressed. */
+private const val DISABLED = 0.4f
+
+/**
+ * A press that answers under the finger by settling back slightly. It fades while not [enabled].
+ */
 @Composable
 fun Modifier.press(enabled: Boolean = true, depth: Float = 0.97f, onClick: () -> Unit): Modifier {
     val source = remember { MutableInteractionSource() }
@@ -129,6 +139,7 @@ fun Modifier.press(enabled: Boolean = true, depth: Float = 0.97f, onClick: () ->
     return graphicsLayer {
             scaleX = scale
             scaleY = scale
+            alpha = if (enabled) 1f else DISABLED
         }
         .clickable(source, null, enabled, onClick = onClick)
 }
@@ -225,12 +236,13 @@ fun IconButton(
     modifier: Modifier = Modifier,
     size: Dp = 48.dp,
     look: Look = Look.BARE,
+    enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
     val p = LocalPalette.current
     Box(
         modifier
-            .press(depth = 0.88f, onClick = onClick)
+            .press(enabled, 0.88f, onClick)
             .size(size)
             .clip(CircleShape)
             .background(p.back(look))
@@ -286,6 +298,7 @@ fun Pill(
     modifier: Modifier = Modifier,
     chosen: Boolean = false,
     icon: ImageVector? = null,
+    enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
     val p = LocalPalette.current
@@ -293,7 +306,7 @@ fun Pill(
     val back by animateColorAsState(p.back(look), label = "pill")
     Row(
         modifier
-            .press(depth = 0.94f, onClick = onClick)
+            .press(enabled, 0.94f, onClick)
             .clip(CircleShape)
             .background(back)
             .heightIn(min = 48.dp)
@@ -305,9 +318,6 @@ fun Pill(
         Words(text, Type.label, p.front(look), Modifier.weight(1f, fill = false), least = 13.sp)
     }
 }
-
-/** How opaque a control is while it can't be pressed. */
-const val DISABLED = 0.4f
 
 /** A large button for an action. The [main] one of a group stands out. */
 @Composable
@@ -325,7 +335,6 @@ fun ActionButton(
     Row(
         modifier
             .press(enabled, 0.94f, onClick)
-            .alpha(if (enabled) 1f else DISABLED)
             .clip(CircleShape)
             .background(p.back(look))
             .heightIn(min = 56.dp)
@@ -490,6 +499,38 @@ fun Field(
             }
         },
     )
+}
+
+/**
+ * A [Field] for what to look for, and a button that does the same as the keyboard's Done. Without
+ * anything to [start] from, typing begins at once.
+ */
+@Composable
+fun SearchField(start: String, hint: String, onSearch: (String) -> Unit) {
+    val text = rememberTextFieldState(start)
+    val focus = remember { FocusRequester() }
+    val keyboard = LocalFocusManager.current
+    LaunchedEffect(Unit) { if (start.isEmpty()) focus.requestFocus() }
+    val search = {
+        val typed = text.text.trim().toString()
+        if (typed.isNotEmpty()) {
+            keyboard.clearFocus()
+            onSearch(typed)
+        }
+    }
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Field(text, KeyboardType.Text, Modifier.weight(1f).focusRequester(focus), hint, search)
+        IconButton(
+            Icons.Rounded.Search,
+            "Search",
+            size = 56.dp,
+            look = Look.STRONG,
+            onClick = search,
+        )
+    }
 }
 
 /** A name on the left and what it is on the right. */

@@ -168,6 +168,7 @@ Widgets refer to a source by the name you give it. You can have several of the s
 | `open_meteo` | `latitude` and `longitude` (required), in degrees. South and west are negative. `name` |
 | `tfl` | `home` and `places`, for [directions in London](#directions-in-london). `name` |
 | `octopus` | Either `api_key`, from your Octopus account, or `tariff`, the code of a tariff to show the prices of. `account`, the account's number, if the key opens several. `name`. See [Connect Octopus Energy](#connect-octopus-energy) |
+| `youtube` | `api_key` (required), from [Google Cloud](#connect-youtube). `screens`, the `media_player` entities of the TVs to play on. `max_volume`, for [TVs that are too loud](#connect-youtube). `name` |
 | `spotify` | `client_id`, from [Spotify](#connect-spotify). `speaker`, where music starts when nothing has played yet. `max_volume`, for [speakers that are too loud](#connect-spotify). `phone_page`, to [sign in with a phone](#connect-spotify). `name` |
 
 ### Pages and the grid
@@ -204,6 +205,7 @@ All of them need `at` and `size`, and all but the clock need `source`. Where `na
 | `calendar` | Google Calendar events | `view`, `calendars`. See below |
 | `stocks` | Prices and the day's change | `symbols` (required, each with `symbol` and an optional `name`), `title` (`Markets` by default) |
 | `directions` | How long it takes to get from home to the source's places by public transport, and the lines to take | `places`: the names of those to show, in order. All of them by default. See [Directions in London](#directions-in-london) |
+| `videos` | The YouTube video on one of your TVs, with controls, and a search. Larger sizes add the videos you played last | None |
 | `music` | What is playing on Spotify, with controls. Larger sizes add the speaker and a bigger cover. With nothing playing, what you played last | None |
 
 `calendar` has three views: `today` (the default), `agenda` for the next seven days in one list, and `week` for a column per day, which suits a whole page. Where seven columns don't fit, the week scrolls sideways. `calendars` gives the calendars one widget starts with, by their exact names. The sliders icon on the widget changes them on the device. An event in several of them is listed once, with the colours of them all.
@@ -381,6 +383,31 @@ sources:
   octopus: {type: octopus, tariff: E-1R-AGILE-24-10-01-C}
 ```
 
+## Connect YouTube
+
+Search for videos on the Portal and play them on a TV, in the TV's own YouTube app. The TV needs Google Cast, such as a Chromecast or a Google TV, and has to be in Home Assistant.
+
+1. In Home Assistant, add the [Google Cast](https://www.home-assistant.io/integrations/cast) integration, if your TV isn't there already.
+2. In [Google Cloud](https://console.cloud.google.com/projectcreate), create a project, and turn on the [YouTube Data API](https://console.cloud.google.com/apis/library/youtube.googleapis.com) for it.
+3. Under [Credentials](https://console.cloud.google.com/apis/credentials), create an API key. Restrict it to the YouTube Data API.
+4. Add the key and your TVs to the layout, and a `videos` widget:
+
+   ```yaml
+   sources:
+     home: {type: homeassistant, url: "http://192.168.1.10:8123"}
+     youtube: {type: youtube, api_key: "…", screens: [media_player.living_room_tv]}
+   ```
+
+The TVs belong to the first Home Assistant in the layout. Videos play on the one used last, and at first on the first one listed. Press the widget to choose another, move through the video or change the volume.
+
+The [voice assistant](#set-up-the-voice-assistant) can do the same: "Play a carbonara recipe on the living room TV", "Pause the video", "Skip forward 30 seconds", "Stop the video".
+
+If a TV is too loud, set the highest volume it may have in `max_volume`, from 1 to 100, as in `max_volume: {media_player.living_room_tv: 20}`. In the widget, and for the assistant's video controls, that becomes the TV's 100%. Its remote, other apps, and Home Assistant's own controls, such as a `media` widget, can still go above it.
+
+Google allows 100 searches a day with a key, whether typed or asked for. Playing something again doesn't need a search.
+
+The app uses YouTube API Services, so by using it you agree to [YouTube's terms](https://www.youtube.com/t/terms). What you search for goes to Google with your key, under [Google's privacy policy](https://policies.google.com/privacy). The app reads nothing from your YouTube account. It keeps the videos you played last only in the Portal's memory, until it restarts or the layout changes.
+
 ## Connect Spotify
 
 You need Spotify Premium and an app registered with Spotify, which is free.
@@ -424,7 +451,7 @@ Say **"Hey Portal"** and ask, in any language Gemini speaks. The answer is spoke
 
 3. Turn on **"Hey Portal"** in **Settings → Voice assistant**, and allow the microphone. Without this, the assistant works only from the microphone button.
 
-It can tell you about the house, the weather, your calendar, your stocks, your energy, where you are and [how to get around London](#directions-in-london), and it searches the web for the rest. It can't change your calendar or play music.
+It can tell you about the house, the weather, your calendar, your stocks, your energy, where you are and [how to get around London](#directions-in-london). It can play [YouTube videos on a TV](#connect-youtube), and it searches the web for the rest. It can't change your calendar or play music.
 
 A key without billing is free, with [limits](https://aistudio.google.com/docs/rate-limits) that Google sets. Web searches run out first, and the assistant tells you when they do.
 
@@ -523,7 +550,7 @@ A stop phrase counts only as a whole sentence, so "OK, and tomorrow?" goes on. I
 
 ### What leaves the Portal
 
-The wake phrase is recognised on the Portal. What the Portal hears from then until the panel closes goes to Google, even when it isn't meant for the assistant. With **Keep listening after an answer** off, this stops when the answer starts, unless the assistant asks something. Along with it go what was said in the last few minutes, and the names and states of your devices and any calendar events, weather, stocks, electricity prices, directions or home location the answer needs. Google may use it [to improve its products](https://aistudio.google.com/docs/terms), unless the key has billing or you are in the European Economic Area, Switzerland or the United Kingdom.
+The wake phrase is recognised on the Portal. What the Portal hears from then until the panel closes goes to Google, even when it isn't meant for the assistant. With **Keep listening after an answer** off, this stops when the answer starts, unless the assistant asks something. Along with it go what was said in the last few minutes, and the names and states of your devices and any calendar events, weather, stocks, electricity prices, directions, videos or home location the answer needs. Google may use it [to improve its products](https://aistudio.google.com/docs/terms), unless the key has billing or you are in the European Economic Area, Switzerland or the United Kingdom.
 
 ## Settings on the device
 

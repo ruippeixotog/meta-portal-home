@@ -11,7 +11,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.contentDescription
@@ -166,7 +165,6 @@ private fun KeyShape(
     Box(
         modifier
             .press(enabled, 0.92f, onClick)
-            .alpha(if (enabled) 1f else DISABLED)
             .size(92.dp, 76.dp)
             .clip(CircleShape)
             .background(LocalPalette.current.back(look)),

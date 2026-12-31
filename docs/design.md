@@ -30,7 +30,7 @@ When a design needs a new value, add it to `Theme.kt` for both palettes, and des
 | `soft` | Details, units, hints, and icons that only show something |
 | `DarkInk` | Text and icons on any accent, in both themes |
 | `amber` | On, warm, medium, listening, the field being typed in, and the main action |
-| `blue` | A TV that is on, cool, water, speaking, and people seen |
+| `blue` | A TV that is on or chosen, cool, water, speaking, and people seen |
 | `good` | Done, connected, cheap, rising, energy used, and music |
 | `bad` | Failed, expensive and falling |
 | `purple` | Prices below zero |
@@ -53,15 +53,20 @@ Every button takes its colours from a `Look`:
 | Part | Use |
 | --- | --- |
 | `IconButton` | A round button with an icon. 48 to 56 dp in a widget, down to 36 dp where there is no room for more, and up to 84 dp in a detail view. Close buttons are 56 dp and `RAISED` |
-| `PlayButton` | Play and pause, for music and TVs alike. Previous and next beside it are `RAISED` |
+| `PlayButton` | Play and pause, for music, videos and TVs alike. Previous and next beside it are `RAISED` |
 | `ActionButton` | A large button with words, in a detail view or the assistant. At most one is `main`, and it comes first |
 | `Pill` | One of a few choices, or a small action with words |
 | `Badge` | The icon of a widget, which shows whether it is on. Its icon is `soft` when off. It is pressable only where it switches the widget's own light |
 | `Toggle` | On and off. `amber` when on |
 | `Field` | A line of text to type. A `STRONG` button next to it does the same as the keyboard's Done |
+| `SearchField` | A `Field` for what to look for, with that button |
+| `DeviceRow` | One of the speakers or screens to play on |
+| `Volume` | The volume of a speaker or a screen, with buttons for small steps |
+| `Seek` | How far something is, to move through it, with buttons for 10 seconds |
+| `Progress` | How far something is, where there is no room or no way to move through it |
 | `Slider` | An amount. `onDrag` follows the finger. `steps` makes it stop only at some values |
 
-A button that can't be used yet stays in its place at `DISABLED` opacity.
+A button that can't be used yet stays in its place, faded, with `enabled = false`.
 
 Everything that can be pressed uses `Modifier.press`, which gives way under the finger. Smaller things give way more. Give each icon a label for screen readers.
 

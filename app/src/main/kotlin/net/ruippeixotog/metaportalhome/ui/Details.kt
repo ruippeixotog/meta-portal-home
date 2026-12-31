@@ -32,6 +32,8 @@ fun DetailBody(
         is Detail.Media -> MediaDetail(detail)
         is Detail.Vacuum -> VacuumDetail(detail)
         is Detail.Music -> MusicDetail(detail)
+        is Detail.Videos -> VideosDetail(detail)
+        is Detail.VideoSearch -> VideoSearchDetail(detail)
         is Detail.Weather -> WeatherDetail(detail)
         is Detail.Rates -> RatesDetail(detail)
         is Detail.Event -> EventDetail(detail.event)

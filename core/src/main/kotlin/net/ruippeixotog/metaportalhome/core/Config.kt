@@ -250,6 +250,23 @@ sealed interface SourceConfig {
         override val title
             get() = name ?: "Transport for London"
     }
+
+    /**
+     * Videos from YouTube, found with a key for its Data API. They play on [screens], which are
+     * Google Cast devices of the first Home Assistant, by their entities. [maxVolume] is the
+     * loudest that some of them may go.
+     */
+    @Serializable
+    @SerialName("youtube")
+    data class YouTube(
+        override val name: String? = null,
+        @SerialName("api_key") val apiKey: String = "",
+        val screens: List<String> = emptyList(),
+        @SerialName("max_volume") val maxVolume: Map<String, Int> = emptyMap(),
+    ) : SourceConfig {
+        override val title
+            get() = listOfNotNull("YouTube", name).joinToString(" - ")
+    }
 }
 
 @Serializable
@@ -462,6 +479,15 @@ sealed interface WidgetConfig {
         val title: String = "Markets",
     ) : WidgetConfig
 
+    /** The YouTube video on one of the source's screens, and a way to find others. */
+    @Serializable
+    @SerialName("videos")
+    data class Videos(
+        override val at: List<Int>,
+        override val size: List<Int>,
+        override val source: String,
+    ) : WidgetConfig
+
     /** The ways from home to some of the source's [places], by name, or to all when empty. */
     @Serializable
     @SerialName("directions")
@@ -590,10 +616,7 @@ object ConfigParser {
             if (source !is SourceConfig.Spotify) continue
             if (source.phonePage?.matches(Regex("https://\\S+")) == false)
                 fail("sources.$key.phone_page: '${source.phonePage}' must start with https://")
-            for ((speaker, max) in source.maxVolume) {
-                if (max !in 1..100)
-                    fail("sources.$key.max_volume: '$speaker' must be from 1 to 100")
-            }
+            checkVolumes(key, source.maxVolume)
         }
         for ((key, source) in config.sources) {
             if (source !is SourceConfig.Octopus) continue
@@ -620,6 +643,23 @@ object ConfigParser {
             if (source.home?.isBlank() == true) fail("sources.$key.home: is empty")
             if (source.places.any { (name, where) -> name.isBlank() || where.isBlank() })
                 fail("sources.$key.places: each needs a name and an address")
+        }
+        for ((key, source) in config.sources) {
+            if (source !is SourceConfig.YouTube) continue
+            if (source.apiKey.isBlank() && !config.demo) fail("sources.$key.api_key: is needed")
+            for (screen in source.screens) {
+                if (!screen.startsWith("media_player."))
+                    fail("sources.$key.screens: '$screen' is not a media player")
+            }
+            if (
+                source.screens.isNotEmpty() &&
+                    config.sources.values.none { it is SourceConfig.HomeAssistant }
+            )
+                fail("sources.$key.screens: need a Home Assistant")
+            checkVolumes(key, source.maxVolume)
+            for (screen in source.maxVolume.keys - source.screens.toSet()) fail(
+                "sources.$key.max_volume: '$screen' is not one of the screens",
+            )
         }
         for (type in AccountType.entries) checkAccounts(type, config)
         for (page in config.pages) checkPage(page, config)
@@ -656,6 +696,11 @@ object ConfigParser {
         }
     }
 
+    private fun checkVolumes(key: String, volumes: Map<String, Int>) {
+        for ((device, max) in volumes) if (max !in 1..100)
+            fail("sources.$key.max_volume: '$device' must be from 1 to 100")
+    }
+
     private fun checkPage(page: PageConfig, config: DashboardConfig) {
         val (columns, rows) = page.grid
         if (columns !in 1..24 || rows !in 1..24)
@@ -687,6 +732,7 @@ object ConfigParser {
                     is WidgetConfig.Weather -> source is SourceConfig.OpenMeteo
                     is WidgetConfig.Music -> source is SourceConfig.Spotify
                     is WidgetConfig.Directions -> source is SourceConfig.Tfl
+                    is WidgetConfig.Videos -> source is SourceConfig.YouTube
                     is WidgetConfig.EnergyRates ->
                         source is SourceConfig.Octopus || source is SourceConfig.HomeAssistant
                     else -> source is SourceConfig.HomeAssistant

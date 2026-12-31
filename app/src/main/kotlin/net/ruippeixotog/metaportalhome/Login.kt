@@ -50,7 +50,8 @@ private fun SourceConfig.account(key: String): Account? =
         is SourceConfig.Stocks,
         is SourceConfig.Octopus,
         is SourceConfig.OpenMeteo,
-        is SourceConfig.Tfl -> null
+        is SourceConfig.Tfl,
+        is SourceConfig.YouTube -> null
     }
 
 /** Signs in and out of a layout's sources, one at a time. */

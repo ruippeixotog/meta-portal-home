@@ -21,12 +21,14 @@ import net.ruippeixotog.metaportalhome.core.assistant.tools.energyTools
 import net.ruippeixotog.metaportalhome.core.assistant.tools.locationTool
 import net.ruippeixotog.metaportalhome.core.assistant.tools.stocksTool
 import net.ruippeixotog.metaportalhome.core.assistant.tools.vacuumTool
+import net.ruippeixotog.metaportalhome.core.assistant.tools.videoTools
 import net.ruippeixotog.metaportalhome.core.assistant.tools.weatherTool
 import net.ruippeixotog.metaportalhome.core.sources.CalendarEvent
 import net.ruippeixotog.metaportalhome.core.sources.CalendarSource
 import net.ruippeixotog.metaportalhome.core.sources.EnergySource
 import net.ruippeixotog.metaportalhome.core.sources.HomeSource
 import net.ruippeixotog.metaportalhome.core.sources.StockBoard
+import net.ruippeixotog.metaportalhome.core.sources.Videos
 import net.ruippeixotog.metaportalhome.core.sources.WeatherSource
 import net.ruippeixotog.metaportalhome.core.sources.ahead
 import net.ruippeixotog.metaportalhome.core.sources.rates
@@ -75,6 +77,7 @@ class AssistantTools(
         val reading = scope.launch { refresh() }
         withTimeoutOrNull(if (houseFull.value == true) 1_000 else 2_500) { reading.join() }
         return house() +
+            video() +
             listOfNotNull(
                 location(),
                 weather(),
@@ -139,6 +142,9 @@ class AssistantTools(
     }
 
     private fun directions(): Tool? = engine.directions?.let { directionsTool(engine.source(it)) }
+
+    private suspend fun video(): List<Tool> =
+        engine.sourcesOf<Videos>().values.firstOrNull()?.let { videoTools(it) }.orEmpty()
 
     /** What the first energy account can tell. */
     private fun energy(): List<Tool> =

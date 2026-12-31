@@ -4,6 +4,8 @@ import kotlinx.serialization.json.*
 import net.ruippeixotog.metaportalhome.core.sources.CalendarEvent
 import net.ruippeixotog.metaportalhome.core.sources.Directions
 import net.ruippeixotog.metaportalhome.core.sources.Quote
+import net.ruippeixotog.metaportalhome.core.sources.Video
+import net.ruippeixotog.metaportalhome.core.sources.VideoFinder
 import net.ruippeixotog.metaportalhome.core.sources.WeatherReport
 
 /** Something shown next to a spoken answer. */
@@ -13,6 +15,9 @@ sealed interface Card {
     data class Days(val days: List<WeatherReport.Day>) : Card
 
     data class Events(val events: List<CalendarEvent>) : Card
+
+    /** A video that started on a [screen]. */
+    data class Watching(val video: Video, val screen: String, val finder: VideoFinder) : Card
 
     data class Prices(val quotes: List<Quote>) : Card
 

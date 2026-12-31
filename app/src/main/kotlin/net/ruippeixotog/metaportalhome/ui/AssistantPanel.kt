@@ -46,6 +46,7 @@ import net.ruippeixotog.metaportalhome.core.assistant.Speech
 import net.ruippeixotog.metaportalhome.core.assistant.Talk
 import net.ruippeixotog.metaportalhome.core.assistant.tools.Card
 import net.ruippeixotog.metaportalhome.ui.widgets.DirectionsCard
+import net.ruippeixotog.metaportalhome.ui.widgets.WatchingCard
 
 /**
  * The voice assistant's parts that the screen needs. It sounds as [speech], and [sample] plays how
@@ -279,6 +280,7 @@ private fun CardRow(card: Card, modifier: Modifier) {
                 if (card.events.size > 4)
                     Words("and ${card.events.size - 4} more", Type.label, soft)
             }
+        is Card.Watching -> WatchingCard(card, modifier)
         is Card.Way -> DirectionsCard(card.directions, modifier)
         is Card.Prices ->
             Row(modifier.fillMaxWidth(), Arrangement.spacedBy(36.dp)) {

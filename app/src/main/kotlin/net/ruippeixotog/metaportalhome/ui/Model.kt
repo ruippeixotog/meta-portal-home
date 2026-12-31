@@ -74,6 +74,15 @@ sealed interface Detail {
 
     data class Music(val source: String) : Detail
 
+    data class Videos(val source: String) : Detail
+
+    /** A search for something to watch, with what was found for [text] once it is typed. */
+    data class VideoSearch(
+        val source: String,
+        val text: String = "",
+        override val parent: Detail? = null,
+    ) : Detail
+
     data class Weather(val source: String, val name: String) : Detail
 
     data class Rates(val widget: WidgetConfig.EnergyRates) : Detail

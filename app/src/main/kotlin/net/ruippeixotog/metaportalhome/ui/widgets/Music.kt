@@ -1,12 +1,10 @@
 package net.ruippeixotog.metaportalhome.ui.widgets
 
-import android.graphics.BitmapFactory
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
@@ -16,9 +14,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -26,11 +21,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.io.IOException
-import kotlin.math.roundToInt
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.withContext
 import net.ruippeixotog.metaportalhome.Engine
 import net.ruippeixotog.metaportalhome.core.AuthException
 import net.ruippeixotog.metaportalhome.core.WidgetConfig
@@ -38,11 +28,7 @@ import net.ruippeixotog.metaportalhome.core.sources.Music
 import net.ruippeixotog.metaportalhome.core.sources.MusicProblem
 import net.ruippeixotog.metaportalhome.core.sources.MusicSource
 import net.ruippeixotog.metaportalhome.core.sources.Playback
-import net.ruippeixotog.metaportalhome.core.sources.Speaker
 import net.ruippeixotog.metaportalhome.ui.*
-
-/** Why the last request for music failed, by its source. */
-private val problems = MutableStateFlow<Map<String, String>>(emptyMap())
 
 private fun Engine.music(source: String, request: suspend MusicSource.() -> Unit) = act {
     attempt(source, request)
@@ -60,47 +46,14 @@ private suspend fun Engine.attempt(source: String, request: suspend MusicSource.
         } catch (_: IOException) {
             "Spotify can’t be reached"
         }
-    problems.value =
-        if (problem == null) problems.value - source else problems.value + (source to problem)
-}
-
-/** What went wrong with the last request, for a few seconds. */
-@Composable
-private fun problem(source: String): String? {
-    val all by problems.collectAsState()
-    val problem = all[source]
-    LaunchedEffect(problem) {
-        if (problem != null) {
-            delay(6_000)
-            problems.value -= source
-        }
-    }
-    return problem
-}
-
-@Composable
-private fun rememberArt(source: MusicSource, url: String?): ImageBitmap? {
-    val art by
-        produceState<ImageBitmap?>(null, source, url) {
-            value = url?.let {
-                withContext(Dispatchers.IO) {
-                    runCatching {
-                        source.image(it)?.let { bytes ->
-                            BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
-                        }
-                    }
-                        .getOrNull()
-                }
-            }
-        }
-    return art
+    report(source, problem)
 }
 
 /** The cover of some music, or a note while there is none. */
 @Composable
 fun Cover(source: MusicSource, music: Music, size: Dp) {
     val p = LocalPalette.current
-    val art = rememberArt(source, music.art)
+    val art = rememberPicture(source, music.art, source::image)
     Box(
         Modifier.size(size).clip(Shapes.picture(size)).background(p.raised),
         Alignment.Center,
@@ -133,32 +86,6 @@ private fun PlayButton(source: String, now: Playback, size: Dp) {
     val engine = LocalEngine.current
     PlayButton(now.playing, size) {
         engine.music(source) { if (now.playing) pause() else resume() }
-    }
-}
-
-@Composable
-internal fun PlayButton(playing: Boolean, size: Dp, onClick: () -> Unit) =
-    IconButton(
-        if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-        if (playing) "Pause" else "Play",
-        size = size,
-        look = Look.STRONG,
-        onClick = onClick,
-    )
-
-@Composable
-private fun Progress(now: Playback, modifier: Modifier = Modifier) {
-    val p = LocalPalette.current
-    val at by
-        produceState(now.positionNow(), now) {
-            while (true) {
-                value = now.positionNow()
-                delay(1_000)
-            }
-        }
-    Box(modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(p.track)) {
-        val share = if (now.length == 0L) 0f else at.toFloat() / now.length
-        Box(Modifier.fillMaxWidth(share).fillMaxHeight().background(p.ink))
     }
 }
 
@@ -363,7 +290,7 @@ private fun Player(source: String, now: Playback, by: String, long: Boolean, mor
                 Column(Modifier.fillMaxWidth()) {
                     Words(now.song.title, Type.title, least = 16.sp)
                     Words(by, Type.label, soft, lines = if (long) 2 else 1)
-                    if (progress) Progress(now, Modifier.padding(top = 12.dp))
+                    if (progress) Progress(now.position, now.playing, Modifier.padding(top = 12.dp))
                 }
                 Controls(source, now, minOf(64.dp, wide * 0.34f), minOf(52.dp, wide * 0.28f))
                 if (speaker) SpeakerPill(place, onClick = more)
@@ -382,7 +309,7 @@ private fun Player(source: String, now: Playback, by: String, long: Boolean, mor
                         Words(by, Type.label, soft, lines = lines, least = 13.sp)
                     }
                 }
-                if (tall - cover >= 130.dp) Progress(now)
+                if (tall - cover >= 130.dp) Progress(now.position, now.playing)
                 Row(
                     Modifier.fillMaxWidth(),
                     Arrangement.spacedBy(8.dp),
@@ -480,29 +407,13 @@ internal fun MusicDetail(d: Detail.Music) {
                     }
                 }
             }
-            Progress(now, Modifier.padding(top = 18.dp))
+            Progress(now.position, now.playing, Modifier.padding(top = 18.dp))
         } else Shelves(d.source)
         Words("Play on", Type.label, soft, Modifier.padding(top = 24.dp, bottom = 4.dp))
         speakers.forEach { s ->
-            val here = s.id == on
-            Row(
-                Modifier.fillMaxWidth()
-                    .press {
-                        chosen = s.id
-                        engine.music(d.source) { moveTo(s) }
-                    }
-                    .heightIn(min = 56.dp),
-                Arrangement.spacedBy(14.dp),
-                Alignment.CenterVertically,
-            ) {
-                Icon(
-                    Icons.Rounded.Speaker,
-                    null,
-                    Modifier.size(24.dp),
-                    if (here) p.good else p.soft,
-                )
-                Words(s.name, Type.title, if (here) p.good else p.ink, Modifier.weight(1f))
-                if (here) Icon(Icons.Rounded.Check, "Chosen", Modifier.size(24.dp), p.good)
+            DeviceRow(Icons.Rounded.Speaker, s.name, s.id == on, p.good) {
+                chosen = s.id
+                engine.music(d.source) { moveTo(s) }
             }
         }
         Words(
@@ -514,40 +425,12 @@ internal fun MusicDetail(d: Detail.Music) {
             Modifier.padding(top = 6.dp),
             lines = 2,
         )
-        now?.speaker?.let { key(it.id) { Volume(d.source, it) } }
-    }
-}
-
-/** The volume of a [speaker] that lets it be changed. The buttons move it by one level. */
-@Composable
-private fun Volume(source: String, speaker: Speaker) {
-    val engine = LocalEngine.current
-    val p = LocalPalette.current
-    val scale = speaker.scale
-    val (volume, ask) =
-        rememberAsked(speaker.volume) {
-            engine.actLive("$source/volume") { engine.attempt(source) { setVolume(it) } }
-        }
-    if (volume == null) return
-    Words("Volume", Type.label, soft, Modifier.padding(top = 20.dp, bottom = 8.dp))
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        IconButton(Icons.Rounded.Remove, "Quieter", size = 56.dp, look = Look.RAISED) {
-            ask { scale.step(it, -1) }
-        }
-        Slider(
-            volume / 100f,
-            "Volume",
-            Brush.horizontalGradient(listOf(p.good.copy(alpha = 0.55f), p.good)),
-            Modifier.weight(1f),
-            steps = scale.max,
-        ) { share ->
-            ask { (share * 100).roundToInt() }
-        }
-        IconButton(Icons.Rounded.Add, "Louder", size = 56.dp, look = Look.RAISED) {
-            ask { scale.step(it, 1) }
+        now?.speaker?.let {
+            key(it.id) {
+                Volume("${d.source}/volume", it.volume, p.good, it.scale) { percent ->
+                    engine.attempt(d.source) { setVolume(percent) }
+                }
+            }
         }
     }
 }

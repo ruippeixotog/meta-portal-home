@@ -20,12 +20,15 @@ import net.ruippeixotog.metaportalhome.core.assistant.tools.HomeTools
 import net.ruippeixotog.metaportalhome.core.calendarKey
 import net.ruippeixotog.metaportalhome.core.num
 import net.ruippeixotog.metaportalhome.core.sources.CalendarChoice
+import net.ruippeixotog.metaportalhome.core.sources.CastScreen
 import net.ruippeixotog.metaportalhome.core.sources.DemoCalendar
 import net.ruippeixotog.metaportalhome.core.sources.DemoDirections
 import net.ruippeixotog.metaportalhome.core.sources.DemoEnergy
 import net.ruippeixotog.metaportalhome.core.sources.DemoHome
 import net.ruippeixotog.metaportalhome.core.sources.DemoMusic
+import net.ruippeixotog.metaportalhome.core.sources.DemoScreen
 import net.ruippeixotog.metaportalhome.core.sources.DemoStocks
+import net.ruippeixotog.metaportalhome.core.sources.DemoVideos
 import net.ruippeixotog.metaportalhome.core.sources.DemoWeather
 import net.ruippeixotog.metaportalhome.core.sources.DirectionsSource
 import net.ruippeixotog.metaportalhome.core.sources.GoogleCalendar
@@ -37,7 +40,11 @@ import net.ruippeixotog.metaportalhome.core.sources.Source
 import net.ruippeixotog.metaportalhome.core.sources.Spotify
 import net.ruippeixotog.metaportalhome.core.sources.StockBoard
 import net.ruippeixotog.metaportalhome.core.sources.Tfl
+import net.ruippeixotog.metaportalhome.core.sources.VideoScreen
+import net.ruippeixotog.metaportalhome.core.sources.Videos
+import net.ruippeixotog.metaportalhome.core.sources.VolumeScale
 import net.ruippeixotog.metaportalhome.core.sources.YahooStocks
+import net.ruippeixotog.metaportalhome.core.sources.YouTube
 import okhttp3.OkHttpClient
 
 private const val HOUSE_ZONE = "zone.home"
@@ -55,16 +62,16 @@ class Engine(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val login = Login(config, http, tokens, scope)
 
-    /** By their names in the layout. */
-    val sources: Map<String, Source> =
-        config.sources.mapValuesTo(HashMap()) { (key, source) -> create(key, source) }
-
     /**
      * The first Home Assistant. The assistant controls it, and its home is where the sun is seen
      * from.
      */
     val house: String? =
         config.sources.entries.firstOrNull { it.value is SourceConfig.HomeAssistant }?.key
+
+    /** By their names in the layout. */
+    val sources: Map<String, Source> =
+        config.sources.mapValuesTo(HashMap()) { (key, source) -> create(key, source) }
 
     val houseSource: HomeSource? = house?.let { source(it) }
 
@@ -86,7 +93,14 @@ class Engine(
                 if (config.demo) DemoHome(config)
                 else {
                     val entities = config.widgetsOf<WidgetConfig>(key).flatMap { it.entities }
-                    val followed = entities.toSet() + source.cleanTwice.values + HOUSE_ZONE
+                    val screens =
+                        config.sources.values
+                            .filterIsInstance<SourceConfig.YouTube>()
+                            .flatMap { it.screens }
+                            .takeIf { key == house }
+                            .orEmpty()
+                    val followed =
+                        entities.toSet() + screens + source.cleanTwice.values + HOUSE_ZONE
                     HomeAssistant(
                         http,
                         source.url,
@@ -139,7 +153,20 @@ class Engine(
                             .flatMap { it.shown(source.places.keys) }
                             .toSet(),
                     )
+            is SourceConfig.YouTube ->
+                Videos(
+                    if (config.demo) DemoVideos() else YouTube(http, source.apiKey),
+                    lazy { screens(source) },
+                )
         }
+
+    private fun screens(source: SourceConfig.YouTube): List<VideoScreen> =
+        if (config.demo) listOf(DemoScreen("Living room TV"), DemoScreen("Bedroom TV"))
+        else
+            source.screens.map {
+                val scale = source.maxVolume[it]?.let(::VolumeScale) ?: VolumeScale()
+                CastScreen(checkNotNull(houseSource), it, scale)
+            }
 
     inline fun <reified S : Source> source(key: String): S = sources.getValue(key) as S
 

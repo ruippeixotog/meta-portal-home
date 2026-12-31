@@ -9,6 +9,7 @@ sources:
   octopus: {type: octopus, tariff: E-1R-AGILE-24-10-01-C}
   weather: {type: open_meteo, latitude: 51.5, longitude: -0.13}
   transport: {type: tfl, home: Stratford, places: {Work: Tower Hill, Airport: Heathrow Terminal 5}}
+  youtube: {type: youtube}
 
 pages:
   - title: Home
@@ -43,4 +44,5 @@ pages:
     widgets:
       - {type: stocks, source: markets, at: [0, 0], size: [5, 8], symbols: [{symbol: VWRL.L, name: All-World ETF}, {symbol: AAPL, name: Apple}, {symbol: EDP.LS, name: EDP}, {symbol: VWCE.DE, name: All-World Acc}, {symbol: MSFT, name: Microsoft}]}
       - {type: energy_rates, source: octopus, at: [5, 0], size: [7, 5]}
-      - {type: directions, source: transport, at: [5, 5], size: [7, 3]}
+      - {type: directions, source: transport, at: [5, 5], size: [4, 3]}
+      - {type: videos, source: youtube, at: [9, 5], size: [3, 3]}

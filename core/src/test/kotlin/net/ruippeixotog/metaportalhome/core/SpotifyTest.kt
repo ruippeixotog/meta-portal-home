@@ -149,8 +149,9 @@ class SpotifyTest {
         assertEquals("A, B", now.song.by)
         assertEquals("http://art/1", now.song.art)
         assertEquals(40, now.speaker?.volume)
-        assertEquals(4000, now.copy(position = 1000, at = 0).positionNow(3000))
-        assertEquals(200_000, now.positionNow(Long.MAX_VALUE / 2))
+        assertEquals(4000, Position(1000, 200_000, at = 0).now(true, 3000))
+        assertEquals(1000, Position(1000, 200_000, at = 0).now(false, 3000))
+        assertEquals(200_000, now.position.now(true, Long.MAX_VALUE / 2))
         assertEquals(
             listOf("Living room" to 40, "Kitchen speaker" to null),
             source.speakers.value.map { it.name to it.volume },

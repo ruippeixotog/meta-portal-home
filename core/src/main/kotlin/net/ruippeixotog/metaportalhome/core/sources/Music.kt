@@ -1,7 +1,6 @@
 package net.ruippeixotog.metaportalhome.core.sources
 
 import java.text.Normalizer
-import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.StateFlow
 
 /** Something that can be played, by its [uri]. */
@@ -22,17 +21,6 @@ enum class MusicKind {
     PLAYLIST,
 }
 
-/** Turns a speaker's own volume levels, from 0 to [max], into percentages of [max] and back. */
-data class VolumeScale(val max: Int = 100) {
-    /** Levels above [max], set from elsewhere, count as 100%. */
-    fun percent(level: Int) = (level.coerceIn(0, max) * 100f / max).roundToInt()
-
-    fun level(percent: Int) = (percent.coerceIn(0, 100) * max / 100f).roundToInt()
-
-    /** The percentage some [levels] above or below another. */
-    fun step(percent: Int, levels: Int) = percent(level(percent) + levels)
-}
-
 /** A device that can play. [volume] is a percentage on its [scale], and null when it is fixed. */
 data class Speaker(
     val id: String,
@@ -41,18 +29,13 @@ data class Speaker(
     val scale: VolumeScale = VolumeScale(),
 )
 
-/** What is playing or paused. [position] is in milliseconds, as it was [at] a system time. */
+/** What is playing or paused. */
 data class Playback(
     val song: Music,
     val playing: Boolean,
-    val position: Long,
-    val length: Long,
-    val at: Long,
+    val position: Position,
     val speaker: Speaker?,
-) {
-    fun positionNow(now: Long = System.currentTimeMillis()) =
-        (if (playing) position + now - at else position).coerceIn(0, length)
-}
+)
 
 /** A request that failed, with a [message] fit to show on screen. */
 class MusicProblem(message: String) : Exception(message)

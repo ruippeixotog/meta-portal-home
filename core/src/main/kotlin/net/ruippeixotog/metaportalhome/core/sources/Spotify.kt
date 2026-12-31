@@ -22,6 +22,7 @@ import net.ruippeixotog.metaportalhome.core.num
 import net.ruippeixotog.metaportalhome.core.obj
 import net.ruippeixotog.metaportalhome.core.objects
 import net.ruippeixotog.metaportalhome.core.parseObject
+import net.ruippeixotog.metaportalhome.core.picture
 import net.ruippeixotog.metaportalhome.core.query
 import net.ruippeixotog.metaportalhome.core.str
 import net.ruippeixotog.metaportalhome.core.toBody
@@ -76,9 +77,9 @@ class Spotify(
                 playback.value = readPlayback()
                 if (before != null && playback.value == null) refreshHistory()
                 status.value = Status.ONLINE
-                val left = before?.song?.uri.takeIf { it != playback.value?.song?.uri }
+                val finished = before?.song?.uri.takeIf { it != playback.value?.song?.uri }
                 if (
-                    left?.let(::isEpisode) == true ||
+                    finished?.let(::isEpisode) == true ||
                         System.currentTimeMillis() - podcastsAt > PODCASTS_MS
                 ) {
                     podcastsAt = System.currentTimeMillis()
@@ -87,7 +88,8 @@ class Spotify(
                 playback.value
                     ?.takeIf { it.playing }
                     ?.let {
-                        wait = (it.length - it.positionNow() + 500).coerceIn(1_000, PLAYING_MS)
+                        val left = it.position.length - it.position.now(playing = true)
+                        wait = (left + 500).coerceIn(1_000, PLAYING_MS)
                     }
             } catch (_: AuthException) {
                 status.value = Status.SIGN_IN
@@ -112,9 +114,11 @@ class Spotify(
         return Playback(
             song = music(item) ?: return null,
             playing = o.flag("is_playing"),
-            position = o.num("progress_ms")?.toLong() ?: 0,
-            length = item.num("duration_ms")?.toLong() ?: 0,
-            at = System.currentTimeMillis(),
+            position =
+                Position(
+                    o.num("progress_ms")?.toLong() ?: 0,
+                    item.num("duration_ms")?.toLong() ?: 0,
+                ),
             speaker = o.obj("device")?.let(::speaker),
         )
     }
@@ -264,12 +268,7 @@ class Spotify(
         changed.trySend(Unit)
     }
 
-    override suspend fun image(url: String): ByteArray? =
-        withContext(Dispatchers.IO) {
-            http.newCall(Request.Builder().url(url).build()).execute().use {
-                if (it.isSuccessful) it.body?.bytes() else null
-            }
-        }
+    override suspend fun image(url: String): ByteArray? = http.picture(url)
 
     private suspend fun target(): Speaker {
         speaker?.let {
@@ -283,7 +282,7 @@ class Spotify(
     }
 
     private fun show(change: (Playback) -> Playback) = playback.update { old ->
-        old?.let { change(it.copy(position = it.positionNow(), at = System.currentTimeMillis())) }
+        old?.let { change(it.copy(position = it.position.renewed(it.playing))) }
     }
 
     private suspend fun command(
