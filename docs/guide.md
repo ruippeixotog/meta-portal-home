@@ -429,7 +429,7 @@ You need Spotify Premium and an app registered with Spotify, which is free.
 
 To sign in by scanning a code with your phone, put a copy of [sign-in.html](sign-in.html) on a website of yours that uses `https`, such as GitHub Pages. Add its full address to the app's redirect URIs, and to the source as `phone_page`. The phone must be on the same network as the Portal.
 
-Press the widget to choose a speaker, change the volume, or start something you played lately, a top artist, a podcast you follow or a playlist. Spotify doesn't list every speaker: if one is missing, play something on it once from the Spotify app.
+Press the widget to choose a speaker, change the volume, or start something you played lately, a top artist, a podcast you follow or a playlist. Songs, artists and playlists start shuffled, and albums in order. The shuffle button, next to the other controls, changes that for what is playing. Spotify doesn't list every speaker: if one is missing, play something on it once from the Spotify app.
 
 If a speaker is too loud, set the highest volume it may have in `max_volume`, from 1 to 100. On the Portal, that becomes the speaker's 100%, and the − and + buttons still move it by 1. Other apps can still go above it.
 

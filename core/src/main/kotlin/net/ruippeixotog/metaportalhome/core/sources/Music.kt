@@ -35,6 +35,8 @@ data class Playback(
     val playing: Boolean,
     val position: Position,
     val speaker: Speaker?,
+    /** Null for what has no order to change, such as an episode. */
+    val shuffled: Boolean? = null,
 )
 
 /** A request that failed, with a [message] fit to show on screen. */
@@ -64,7 +66,8 @@ interface MusicSource : Source {
     /** The best matches for some words. */
     suspend fun search(words: String, kind: MusicKind): List<Music>
 
-    suspend fun play(music: Music, on: Speaker? = null)
+    /** Without [shuffle], all music but albums is shuffled. */
+    suspend fun play(music: Music, on: Speaker? = null, shuffle: Boolean? = null)
 
     /** Goes on with what was playing, on another speaker if [on] is given. */
     suspend fun resume(on: Speaker? = null)
@@ -74,6 +77,8 @@ interface MusicSource : Source {
     suspend fun next()
 
     suspend fun previous()
+
+    suspend fun setShuffled(on: Boolean)
 
     suspend fun setVolume(percent: Int)
 

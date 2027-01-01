@@ -89,6 +89,21 @@ private fun PlayButton(source: String, now: Playback, size: Dp) {
     }
 }
 
+/** Turns shuffle on and off, for what can be shuffled. */
+@Composable
+private fun ShuffleButton(source: String, now: Playback, size: Dp) {
+    val engine = LocalEngine.current
+    val on = now.shuffled ?: return
+    IconButton(
+        Icons.Rounded.Shuffle,
+        if (on) "Turn shuffle off" else "Turn shuffle on",
+        size = size,
+        look = if (on) Look.STRONG else Look.RAISED,
+    ) {
+        engine.music(source) { setShuffled(!on) }
+    }
+}
+
 /** The name of the speaker, which opens the choice of another. */
 @Composable
 private fun SpeakerPill(name: String, onClick: () -> Unit) =
@@ -403,6 +418,7 @@ internal fun MusicDetail(d: Detail.Music) {
                         Alignment.CenterVertically,
                     ) {
                         Controls(d.source, now, 64.dp, 52.dp)
+                        ShuffleButton(d.source, now, 52.dp)
                         Pill("Something else") { browsing = true }
                     }
                 }

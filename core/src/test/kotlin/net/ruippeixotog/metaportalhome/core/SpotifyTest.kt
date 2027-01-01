@@ -17,7 +17,7 @@ private val devices =
         {"id":"K","name":"Kitchen speaker","volume_percent":null,"supports_volume":false},
         {"id":"X","name":"Car","is_restricted":true},{"id":null,"name":"Nameless"}]}"""
 private val playing =
-    """{"is_playing":true,"progress_ms":1000,"device":{"id":"L","name":"Living room","volume_percent":40},
+    """{"is_playing":true,"shuffle_state":true,"progress_ms":1000,"device":{"id":"L","name":"Living room","volume_percent":40},
         "item":{"uri":"spotify:track:1","name":"One","duration_ms":200000,"artists":[{"name":"A"},{"name":"B"}],
         "album":{"uri":"spotify:album:9","images":[{"url":"http://art/1"}]}}}"""
 
@@ -114,6 +114,7 @@ class SpotifyTest {
             )
             source.play(podcasts[0])
             assertContains(seen.last(), """{"uris":["spotify:episode:b1"]}""")
+            assertTrue(seen.none { "shuffle" in it })
         }
 
     @Test
@@ -180,6 +181,53 @@ class SpotifyTest {
                 seen.last(),
             )
         }
+
+    @Test
+    fun `shuffles everything but albums`() = spotify { source, seen, _ ->
+        source.status.first { it == Status.ONLINE }
+        for ((uri, shuffled) in
+            listOf(
+                "playlist:d" to true,
+                "artist:1" to true,
+                "track:2" to true,
+                "album:8" to false,
+            )) {
+            source.play(Music("spotify:$uri", "A", ""))
+            val (shuffle, play) = seen.takeLast(2)
+            assertEquals("PUT me/player/shuffle?state=$shuffled&device_id=L {}", shuffle)
+            assertContains(play, "me/player/play")
+        }
+    }
+
+    @Test
+    fun `shows and changes shuffle, except for episodes`() {
+        spotify { source, seen, _ ->
+            assertEquals(true, source.playback.first { it != null }?.shuffled)
+            source.setShuffled(false)
+            assertEquals("PUT me/player/shuffle?state=false {}", seen.single())
+            assertEquals(false, source.playback.value?.shuffled)
+        }
+        spotify(now = playing.replace("spotify:track:1", "spotify:episode:1")) { source, _, _ ->
+            assertNull(source.playback.first { it != null }?.shuffled)
+        }
+    }
+
+    @Test
+    fun `shuffles after playing on a speaker that refuses it before`() {
+        var active = false
+        val refuse = { r: RecordedRequest ->
+            if ("player/play?" in r.path!!) active = true
+            if ("shuffle" in r.path!! && !active) MockResponse().setResponseCode(404) else null
+        }
+        spotify(answer = refuse) { source, seen, _ ->
+            source.status.first { it == Status.ONLINE }
+            source.play(Music("spotify:playlist:d", "A", ""))
+            assertEquals(
+                listOf("shuffle", "play", "shuffle"),
+                seen.map { it.substringAfter("player/").substringBefore("?") },
+            )
+        }
+    }
 
     @Test
     fun `pauses, sets the volume and moves`() = spotify { source, seen, _ ->
@@ -277,7 +325,7 @@ class SpotifyTest {
         spotify(now = null, speaker = "living room") { source, seen, _ ->
             source.status.first { it == Status.ONLINE }
             source.play(Music("spotify:artist:1", "A", ""))
-            assertContains(seen.single(), "device_id=L")
+            assertContains(seen.last(), "device_id=L")
         }
         spotify(now = null) { source, _, _ ->
             source.status.first { it == Status.ONLINE }

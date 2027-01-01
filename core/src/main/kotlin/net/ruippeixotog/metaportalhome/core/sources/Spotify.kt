@@ -111,8 +111,9 @@ class Spotify(
     private suspend fun readPlayback(): Playback? {
         val o = request("GET", "me/player", "additional_types" to "track,episode")
         val item = o.obj("item") ?: return null
+        val song = music(item) ?: return null
         return Playback(
-            song = music(item) ?: return null,
+            song = song,
             playing = o.flag("is_playing"),
             position =
                 Position(
@@ -120,6 +121,7 @@ class Spotify(
                     item.num("duration_ms")?.toLong() ?: 0,
                 ),
             speaker = o.obj("device")?.let(::speaker),
+            shuffled = o.flag("shuffle_state").takeUnless { isEpisode(song.uri) },
         )
     }
 
@@ -185,7 +187,7 @@ class Spotify(
             .mapNotNull(::music)
     }
 
-    override suspend fun play(music: Music, on: Speaker?) {
+    override suspend fun play(music: Music, on: Speaker?, shuffle: Boolean?) {
         val speaker = on ?: target()
         val reached = if (isEpisode(music.uri)) reached(music) else 0
         val body = buildJsonObject {
@@ -198,8 +200,33 @@ class Spotify(
                 putJsonArray("uris") { add(music.uri) }
             else put("context_uri", music.uri)
         }
+        val shuffled = if (isEpisode(music.uri)) null else shuffle ?: (":album:" !in music.uri)
+        // Shuffle decides which song comes first, so it is set before playing. A speaker that isn't
+        // active may refuse it until it plays.
+        val ready = shuffled == null || trySetShuffled(shuffled, speaker)
         command("PUT", "play", speaker, body)
         chosen = speaker.id
+        if (!ready) {
+            delay(SETTLE_MS)
+            trySetShuffled(shuffled, speaker)
+        }
+    }
+
+    /** Whether [speaker] accepted it. */
+    private suspend fun trySetShuffled(on: Boolean, speaker: Speaker): Boolean =
+        try {
+            shuffle(on, speaker)
+            true
+        } catch (_: MusicProblem) {
+            false
+        }
+
+    private suspend fun shuffle(on: Boolean, speaker: Speaker? = null) =
+        command("PUT", "shuffle", speaker, null, "state" to "$on")
+
+    override suspend fun setShuffled(on: Boolean) {
+        shuffle(on)
+        show { it.copy(shuffled = on) }
     }
 
     /** How far into an episode the person is, in milliseconds. */

@@ -46,7 +46,7 @@ Every button takes its colours from a `Look`:
 | Look | Colours | Use |
 | --- | --- | --- |
 | `RAISED` | `ink` on `raised` | Any button. This is the default choice |
-| `STRONG` | `background` on `ink` | The chosen one of several, the step to take next, and play or pause |
+| `STRONG` | `background` on `ink` | The chosen one of several, a round button for something that is on, such as shuffle, the step to take next, and play or pause |
 | `MAIN` | `DarkInk` on `amber` | The one main action of a view, such as **Start** or **Yes** |
 | `BARE` | `soft`, with nothing behind | What is seldom needed: the bottom bar, a widget's own settings, or clearing a choice |
 

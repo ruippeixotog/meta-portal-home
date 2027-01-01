@@ -579,7 +579,7 @@ class DemoMusic : MusicSource {
         )
     override val playback =
         MutableStateFlow<Playback?>(
-            Playback(song, true, Position(70_000, 305_000), speakers.value[0]),
+            Playback(song, true, Position(70_000, 305_000), speakers.value[0], shuffled = false),
         )
     override val speaker: Speaker
         get() = playback.value?.speaker ?: speakers.value[0]
@@ -589,8 +589,9 @@ class DemoMusic : MusicSource {
     override suspend fun search(words: String, kind: MusicKind) =
         listOf(Music(words, words, "Sample data"))
 
-    override suspend fun play(music: Music, on: Speaker?) {
-        playback.value = Playback(music, true, Position(0, 200_000), on ?: speaker)
+    override suspend fun play(music: Music, on: Speaker?, shuffle: Boolean?) {
+        val shuffled = (shuffle ?: true).takeUnless { music in podcasts.value }
+        playback.value = Playback(music, true, Position(0, 200_000), on ?: speaker, shuffled)
     }
 
     private fun show(change: (Playback) -> Playback) = playback.update { old ->
@@ -605,9 +606,11 @@ class DemoMusic : MusicSource {
 
     override suspend fun pause() = show { it.copy(playing = false) }
 
-    override suspend fun next() = play(playlists.value.random())
+    override suspend fun next() = play(playlists.value.random(), shuffle = playback.value?.shuffled)
 
-    override suspend fun previous() = play(song)
+    override suspend fun previous() = play(song, shuffle = playback.value?.shuffled)
+
+    override suspend fun setShuffled(on: Boolean) = show { it.copy(shuffled = on) }
 
     override suspend fun setVolume(percent: Int) = show {
         it.copy(speaker = it.speaker?.copy(volume = percent))
