@@ -98,7 +98,7 @@ class Speaker : Voice, AutoCloseable {
         }
     }
 
-    /** Two soft notes that say the assistant is listening. */
+    /** Two notes that say the assistant is listening. */
     fun chime() {
         val notes = listOf(587.3, 880.0)
         val each = RATE * 9 / 100
@@ -107,7 +107,7 @@ class Speaker : Voice, AutoCloseable {
                 notes.forEachIndexed { n, pitch ->
                     for (i in 0 until each) {
                         val shape = sin(PI * i / each)
-                        val v = (sin(2 * PI * pitch * i / RATE) * shape * 4_500).toInt()
+                        val v = (sin(2 * PI * pitch * i / RATE) * shape * 13_500).toInt()
                         val at = (n * each + i) * 2
                         pcm[at] = v.toByte()
                         pcm[at + 1] = (v shr 8).toByte()
