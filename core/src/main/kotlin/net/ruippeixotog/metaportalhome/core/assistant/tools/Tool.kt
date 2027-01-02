@@ -2,7 +2,7 @@ package net.ruippeixotog.metaportalhome.core.assistant.tools
 
 import kotlinx.serialization.json.*
 import net.ruippeixotog.metaportalhome.core.sources.CalendarEvent
-import net.ruippeixotog.metaportalhome.core.sources.Directions
+import net.ruippeixotog.metaportalhome.core.sources.Journey
 import net.ruippeixotog.metaportalhome.core.sources.Quote
 import net.ruippeixotog.metaportalhome.core.sources.Video
 import net.ruippeixotog.metaportalhome.core.sources.VideoFinder
@@ -21,7 +21,7 @@ sealed interface Card {
 
     data class Prices(val quotes: List<Quote>) : Card
 
-    data class Way(val directions: Directions) : Card
+    data class Way(val journey: Journey) : Card
 }
 
 /**

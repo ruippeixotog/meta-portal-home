@@ -5,6 +5,7 @@ import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneId
 import kotlinx.serialization.json.*
+import net.ruippeixotog.metaportalhome.core.num
 import net.ruippeixotog.metaportalhome.core.sources.DirectionsProblem
 import net.ruippeixotog.metaportalhome.core.sources.DirectionsSource
 import net.ruippeixotog.metaportalhome.core.sources.DirectionsSource.Companion.HOME
@@ -19,13 +20,15 @@ fun directionsTool(source: DirectionsSource, zone: ZoneId = ZoneId.systemDefault
     val place = "A saved place ($saved), or the name, address or postcode of a place in London"
     return Tool(
         "get_directions",
-        "How to get from one place to another in London by public transport, and how long it takes. The screen shows every step, so say only how long it takes, when to leave and which lines to take, and any notice that matters. For something in the calendar, give its location, and its start as arrive_by.",
+        "How to get from one place to another in London by public transport, and how long it takes. Gives the best way, and the screen shows every step of it, so say only how long it takes, when to leave and which lines to take, and any notice that matters. For something in the calendar, give its location, and its start as arrive_by.",
         parameters(
             "to" to field("string", "Where to go. $place"),
             "from" to field("string", "Where to start, if not at home. $place"),
             "arrive_by" to
                 field("string", "When to be there, as YYYY-MM-DDTHH:MM, if they said so"),
             "leave_at" to field("string", "When to leave, as YYYY-MM-DDTHH:MM, if that is not now"),
+            "choice" to
+                field("number", "2 for the second best way, and so on, if they want another one"),
             required = listOf("to"),
         ),
         doing = "Finding the way…",
@@ -47,15 +50,17 @@ fun directionsTool(source: DirectionsSource, zone: ZoneId = ZoneId.systemDefault
             } catch (_: IOException) {
                 return@Tool failure("Directions aren't available right now")
             }
+        val choice = args.num("choice")?.toInt() ?: 1
+        val journey =
+            found.journeys.getOrNull(choice - 1)
+                ?: return@Tool failure("Only ${found.journeys.size} ways were found")
         ToolResult(
             buildJsonObject {
                 put("from", listOfNotNull(found.from.name, found.from.address).joinToString())
                 put("to", listOfNotNull(found.to.name, found.to.address).joinToString())
-                putJsonArray("journeys_best_first") {
-                    found.journeys.forEach { add(describe(it, zone)) }
-                }
+                put("journey", describe(journey, zone))
             },
-            Card.Way(found),
+            Card.Way(journey),
         )
     }
 }

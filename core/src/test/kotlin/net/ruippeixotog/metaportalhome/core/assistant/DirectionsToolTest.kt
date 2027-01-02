@@ -14,6 +14,7 @@ import kotlinx.serialization.json.jsonObject
 import net.ruippeixotog.metaportalhome.core.assistant.tools.Card
 import net.ruippeixotog.metaportalhome.core.assistant.tools.directionsTool
 import net.ruippeixotog.metaportalhome.core.num
+import net.ruippeixotog.metaportalhome.core.obj
 import net.ruippeixotog.metaportalhome.core.objects
 import net.ruippeixotog.metaportalhome.core.sources.DemoDirections
 import net.ruippeixotog.metaportalhome.core.sources.Directions
@@ -44,14 +45,27 @@ class DirectionsToolTest {
         assertContains(tool.parameters.toString(), "Work")
         val result = ask("to" to "Work")
         assertEquals(Triple("Home", "Work", null), asked)
-        val best = result.answer.jsonObject.objects("journeys_best_first").first()
+        val best = result.answer.jsonObject.obj("journey")!!
         assertEquals(28.0, best.num("minutes"))
         assertEquals(3.1, best.num("fare_pounds"))
         assertEquals(
             listOf(null, "Central", "District", null),
             best.objects("steps").map { it.str("line") },
         )
-        assertIs<Card.Way>(result.card)
+    }
+
+    @Test
+    fun `the answer and the screen have the same journey`() {
+        val lines =
+            listOf(ask("to" to "Work"), ask("to" to "Work", "choice" to "2")).map { result ->
+                val shown = assertIs<Card.Way>(result.card).journey
+                val told = result.answer.jsonObject.obj("journey")!!
+                assertEquals(shown.minutes.toDouble(), told.num("minutes"))
+                shown.legs
+                    .map { it.line?.name }
+                    .also { assertEquals(it, told.objects("steps").map { leg -> leg.str("line") }) }
+            }
+        assertEquals(2, lines.distinct().size)
     }
 
     @Test
@@ -65,7 +79,12 @@ class DirectionsToolTest {
 
     @Test
     fun `what goes wrong is explained`() {
-        for (result in listOf(ask("to" to "Nowhere"), ask("to" to "Work", "arrive_by" to "six"))) {
+        for (result in
+            listOf(
+                ask("to" to "Nowhere"),
+                ask("to" to "Work", "arrive_by" to "six"),
+                ask("to" to "Work", "choice" to "9"),
+            )) {
             assertNull(result.card)
             assertContains(result.answer.jsonObject, "error")
         }

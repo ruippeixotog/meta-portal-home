@@ -410,10 +410,9 @@ private fun Step(time: Instant, leg: Leg?, content: @Composable ColumnScope.() -
         )
     }
 
-/** The best way there, next to a spoken answer. */
+/** A way to get somewhere, next to a spoken answer. */
 @Composable
-internal fun DirectionsCard(directions: Directions, modifier: Modifier) {
-    val journey = directions.journeys.first()
+internal fun DirectionsCard(journey: Journey, modifier: Modifier) {
     Column(modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
             Words(journey.length, Type.number, modifier = Modifier.alignByBaseline())

@@ -281,7 +281,7 @@ private fun CardRow(card: Card, modifier: Modifier) {
                     Words("and ${card.events.size - 4} more", Type.label, soft)
             }
         is Card.Watching -> WatchingCard(card, modifier)
-        is Card.Way -> DirectionsCard(card.directions, modifier)
+        is Card.Way -> DirectionsCard(card.journey, modifier)
         is Card.Prices ->
             Row(modifier.fillMaxWidth(), Arrangement.spacedBy(36.dp)) {
                 card.quotes.take(5).forEach { q ->
