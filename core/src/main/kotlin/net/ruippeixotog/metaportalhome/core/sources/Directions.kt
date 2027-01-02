@@ -2,6 +2,7 @@ package net.ruippeixotog.metaportalhome.core.sources
 
 import java.time.Duration
 import java.time.Instant
+import java.time.temporal.ChronoUnit
 import kotlinx.coroutines.flow.StateFlow
 
 enum class Transport {
@@ -48,6 +49,10 @@ data class Journey(val legs: List<Leg>, val pence: Int? = null) {
     val end: Instant
         get() = legs.last().end
 
+    /** How many times to change from one line to another. */
+    val changes: Int
+        get() = (legs.count { it.line != null } - 1).coerceAtLeast(0)
+
     val minutes: Long
         get() = Duration.between(start, end).toMinutes()
 }
@@ -60,8 +65,11 @@ data class TripTime(val at: Instant, val arriving: Boolean)
 
 /** The [journeys] between two places, from the best one. */
 data class Directions(val from: TripEnd, val to: TripEnd, val journeys: List<Journey>) {
-    /** The best journey that can still be caught. */
-    fun next(now: Instant): Journey? = journeys.firstOrNull { it.start >= now }
+    /** Only the journeys that can still be caught, which include those leaving this minute. */
+    fun after(now: Instant): Directions {
+        val minute = now.truncatedTo(ChronoUnit.MINUTES)
+        return copy(journeys = journeys.filter { it.start >= minute })
+    }
 }
 
 /** The directions can't be given, for a reason fit to show. */
@@ -89,7 +97,20 @@ interface DirectionsSource : Source {
     }
 }
 
-/** The best first: those that arrive soonest or, to be there by a time, those that leave last. */
-internal fun List<Journey>.bestFirst(time: TripTime?): List<Journey> =
-    if (time?.arriving != true) sortedBy { it.end }
-    else sortedWith(compareBy<Journey> { it.end > time.at }.thenByDescending { it.start })
+/** How much later a journey can arrive, or earlier it can leave, for each change it saves. */
+private val CHANGE_COST: Duration = Duration.ofMinutes(10)
+
+/**
+ * The best first: those that arrive soonest or, to be there by a time, those that leave last. Each
+ * change counts as [CHANGE_COST] more.
+ */
+internal fun List<Journey>.bestFirst(time: TripTime?): List<Journey> {
+    fun cost(journey: Journey) = CHANGE_COST.multipliedBy(journey.changes.toLong())
+    return if (time?.arriving != true) sortedWith(compareBy({ it.end + cost(it) }, { it.end }))
+    else
+        sortedWith(
+            compareBy<Journey> { it.end > time.at }
+                .thenByDescending { it.start - cost(it) }
+                .thenByDescending { it.start },
+        )
+}

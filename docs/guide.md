@@ -345,7 +345,7 @@ sources:
 
 Each place is a station, a postcode, an address, or a latitude and longitude. An address is most reliable with its postcode.
 
-- **The widget** shows the way to each place if you leave now, read again every two minutes. A triangle means that a line has a problem, which the steps explain. Press a place for other ways, every step, and the way home. **Search for a place**, on widgets with room for it, finds the way to anywhere else in London.
+- **The widget** shows the best way to each place if you leave now, read again every two minutes. That is the one that arrives first, counting 10 minutes more for each change. A triangle means that a line has a problem, which the steps explain. Press a place for other ways, including those with the fewest changes, every step, and the way home. **Search for a place**, on widgets with room for it, finds the way to anywhere else in London.
 - **In the calendar**, an event with a location has a **Directions** button. It finds the way to be there by the start, and the way home from the end.
 - **The [voice assistant](#set-up-the-voice-assistant)** answers questions such as "How long does it take to get to work?" and "How do I get from the Tate Modern to Paddington?", and shows the steps.
 

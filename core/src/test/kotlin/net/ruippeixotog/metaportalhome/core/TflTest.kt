@@ -1,6 +1,7 @@
 package net.ruippeixotog.metaportalhome.core
 
 import java.time.Instant
+import java.util.Collections
 import java.util.concurrent.TimeUnit
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
@@ -16,10 +17,14 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import net.ruippeixotog.metaportalhome.core.sources.DirectionsProblem
 import net.ruippeixotog.metaportalhome.core.sources.DirectionsSource.Companion.HOME
+import net.ruippeixotog.metaportalhome.core.sources.Journey
+import net.ruippeixotog.metaportalhome.core.sources.Leg
+import net.ruippeixotog.metaportalhome.core.sources.Line
 import net.ruippeixotog.metaportalhome.core.sources.Tfl
 import net.ruippeixotog.metaportalhome.core.sources.Transport
 import net.ruippeixotog.metaportalhome.core.sources.TripEnd
 import net.ruippeixotog.metaportalhome.core.sources.TripTime
+import net.ruippeixotog.metaportalhome.core.sources.bestFirst
 import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
@@ -61,11 +66,15 @@ private val tube =
 private val bus =
     """{"legs":[${leg("bus", "High Street", "Stratford (London) Rail Station", "13:01", "13:30", route("25", "25", "City"))}]}"""
 
+/** Leaves at 13:03 and arrives at 13:40. */
+private val overground =
+    """{"legs":[${leg("overground", "Stratford", "Camden Road", "13:03", "13:40", route("mildmay", "Mildmay", "Richmond"))}]}"""
+
 private val taxi = """{"legs":[${leg("taxi", "High Street", "City", "13:00", "13:05")}]}"""
 
 class TflTest {
     private val server = MockWebServer()
-    private val asked = ArrayList<String>()
+    private val asked = Collections.synchronizedList(ArrayList<String>())
     private var delay = 0L
 
     @BeforeTest
@@ -76,7 +85,7 @@ class TflTest {
                     val url = request.requestUrl!!
                     asked += request.path!!
                     val words = url.queryParameter("query") ?: url.queryParameter("q")
-                    return answer(url.encodedPath, words)
+                    return answer(url.encodedPath, words, url.queryParameter("journeyPreference"))
                 }
             }
         server.start()
@@ -84,12 +93,13 @@ class TflTest {
 
     @AfterTest fun stop() = server.shutdown()
 
-    private fun answer(path: String, words: String?): MockResponse {
+    private fun answer(path: String, words: String?, preference: String?): MockResponse {
         if (path.endsWith("/51.5,-0.16")) return MockResponse().setResponseCode(404)
         return MockResponse()
             .setHeadersDelay(delay, TimeUnit.MILLISECONDS)
             .setBody(
                 when {
+                    preference == "LeastInterchange" -> """{"journeys":[$bus,$overground]}"""
                     "Journey" in path -> """{"journeys":[$bus,$tube,$taxi]}"""
                     "StopPoint" in path ->
                         """{"matches":[{"name":"Hyde Park (Leeds) Rail Station","icsId":"4","lat":53.8,"lon":-1.5},{"name":"Hyde Park Corner Underground Station","icsId":"1","lat":51.5,"lon":-0.15},{"name":"London Bank","icsId":"3","lat":51.51,"lon":-0.09}]}"""
@@ -107,6 +117,7 @@ class TflTest {
         http: OkHttpClient = OkHttpClient(),
         saved: Map<String, String> = mapOf("Work" to "bank station"),
         followed: Set<String> = emptySet(),
+        now: String = "2026-07-01T12:00:00Z",
     ): Tfl {
         val url = server.url("/").toString()
         return Tfl(
@@ -116,6 +127,7 @@ class TflTest {
             followed,
             api = url,
             search = url,
+            now = { Instant.parse(now) },
         )
     }
 
@@ -149,9 +161,18 @@ class TflTest {
         assertEquals(1, asked.count { "StopPoint" in it })
         assertEquals(2, asked.count { it == "/Journey/JourneyResults/51.54,-0.01/to/3" })
         // The one that arrives first is the best, and a taxi isn't public transport.
-        assertEquals(listOf(20L, 29L), found.journeys.map { it.minutes })
-        assertEquals(20, found.next(Instant.parse("2026-07-01T12:05:00Z"))?.minutes)
-        assertNull(found.next(Instant.parse("2026-07-01T12:06:00Z")))
+        assertEquals(listOf(20L, 29L, 37L), found.journeys.map { it.minutes })
+    }
+
+    @Test
+    fun `leaving now, only journeys that can still be caught are given`() = runBlocking {
+        val tfl = tfl(now = "2026-07-01T12:03:59Z")
+        assertEquals(listOf(20L, 37L), tfl.directions("Work").journeys.map { it.minutes })
+        val time = TripTime(Instant.parse("2026-07-01T12:00:00Z"), arriving = false)
+        assertEquals(3, tfl.directions("Work", time = time).journeys.size)
+        val late = tfl(now = "2026-07-01T12:06:00Z")
+        assertFailsWith<DirectionsProblem> { late.directions("Work") }
+        Unit
     }
 
     @Test
@@ -194,8 +215,35 @@ class TflTest {
         }
         val first = Instant.parse("2026-07-01T12:01:00Z")
         val last = Instant.parse("2026-07-01T12:05:00Z")
-        assertEquals(listOf(last, first), leaving(by = "12:31:00"))
+        val late = Instant.parse("2026-07-01T12:03:00Z")
+        assertEquals(listOf(last, first, late), leaving(by = "12:31:00"))
         assertContains(asked.last(), "date=20260701&time=1331&timeIs=Arriving")
+    }
+
+    @Test
+    fun `each change is worth ten minutes`() {
+        val noon = Instant.parse("2026-07-01T12:00:00Z")
+        fun at(minute: Long) = noon.plusSeconds(minute * 60)
+        fun journey(start: Long, end: Long, changes: Int): Journey {
+            val ride = Leg(Transport.TUBE, Line("central", "Central"), "", "", at(start), at(end))
+            val walk = ride.copy(transport = Transport.WALK, line = null)
+            return Journey(listOf(walk) + List(changes + 1) { ride } + walk)
+        }
+        fun best(vararg journeys: Journey, time: TripTime? = null) =
+            journeys.toList().bestFirst(time).first()
+        val direct = journey(20, 60, changes = 0)
+        assertEquals(0 to 2, direct.changes to journey(0, 9, changes = 2).changes)
+
+        assertEquals(direct, best(journey(20, 51, changes = 1), direct))
+        val sooner = journey(20, 50, changes = 1)
+        assertEquals(sooner, best(direct, sooner))
+        assertEquals(direct, best(journey(20, 41, changes = 2), direct))
+
+        val by = TripTime(at(60), arriving = true)
+        assertEquals(direct, best(journey(29, 60, changes = 1), direct, time = by))
+        val later = journey(30, 60, changes = 1)
+        assertEquals(later, best(direct, later, time = by))
+        assertEquals(later, best(journey(40, 61, changes = 0), later, time = by))
     }
 
     @Test
@@ -206,14 +254,25 @@ class TflTest {
         withTimeout(5_000) { tfl.ways.first { it.isNotEmpty() } }
         following.cancel()
         assertEquals(setOf("Gym"), tfl.ways.value.keys)
-        assertEquals(1, asked.count { "Journey" in it })
+        assertEquals(2, asked.count { "Journey" in it })
     }
 
     @Test
     fun `a slow answer is waited for`() = runBlocking {
         delay = 300
         val hasty = OkHttpClient.Builder().readTimeout(100, TimeUnit.MILLISECONDS).build()
-        assertEquals(2, tfl(http = hasty).directions("51.52, -0.09").journeys.size)
+        assertEquals(3, tfl(http = hasty).directions("51.52, -0.09").journeys.size)
+    }
+
+    @Test
+    fun `the ways with the fewest changes are added to the fastest ones`() = runBlocking {
+        val journeys = tfl().directions("Work").journeys
+        // Both answers have the bus.
+        assertEquals(
+            listOf(Transport.TUBE, Transport.BUS, Transport.OVERGROUND),
+            journeys.map { journey -> journey.legs.first { it.line != null }.transport },
+        )
+        assertEquals("Mildmay", journeys.last().legs.single().line?.name)
     }
 
     @Test

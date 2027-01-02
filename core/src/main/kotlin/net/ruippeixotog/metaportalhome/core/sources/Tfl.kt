@@ -7,6 +7,8 @@ import java.time.format.DateTimeFormatter
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
@@ -26,12 +28,16 @@ import net.ruippeixotog.metaportalhome.core.parseObject
 import net.ruippeixotog.metaportalhome.core.query
 import net.ruippeixotog.metaportalhome.core.str
 import net.ruippeixotog.metaportalhome.core.strings
+import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 
 /**
  * Journeys by public transport in London, from Transport for London's open data. Places other than
  * stations are found in OpenStreetMap, through Nominatim. Neither needs an account.
+ *
+ * An answer has only about three journeys, often all on the fastest lines. The ways with the fewest
+ * changes, without National Rail, are asked for as well.
  *
  * [saved] are the places it knows by name. The ways to those [followed] are read every [EVERY_MS].
  */
@@ -42,6 +48,7 @@ class Tfl(
     private val followed: Set<String> = emptySet(),
     private val api: String = "https://api.tfl.gov.uk",
     private val search: String = "https://nominatim.openstreetmap.org",
+    private val now: () -> Instant = Instant::now,
 ) : DirectionsSource {
     override val places
         get() = saved.keys
@@ -101,15 +108,28 @@ class Tfl(
                     "timeIs" to if (time.arriving) "Arriving" else "Departing",
                 )
             }
-            val journeys =
-                try {
-                    parse(http.get(url.build(), "Directions"), start.name, end.name)
-                } catch (e: HttpProblem) {
-                    if (e.code == 404) emptyList() else throw e
-                }
-            if (journeys.isEmpty())
+            val asked = now()
+            val fastest = url.build()
+            val simplest =
+                url.query("journeyPreference" to "LeastInterchange", "mode" to OWN_MODES).build()
+            val all =
+                listOf(fastest, simplest)
+                    .map { async { journeys(it, start, end) } }
+                    .awaitAll()
+                    .flatten()
+                    .distinctBy { it.legs }
+            val found = Directions(start, end, all.bestFirst(time))
+            val directions = if (time == null) found.after(asked) else found
+            if (directions.journeys.isEmpty())
                 throw DirectionsProblem("No way was found from ${start.name} to ${end.name}")
-            Directions(start, end, journeys.bestFirst(time))
+            directions
+        }
+
+    private fun journeys(url: HttpUrl, from: TripEnd, to: TripEnd): List<Journey> =
+        try {
+            parse(http.get(url, "Directions"), from.name, to.name)
+        } catch (e: HttpProblem) {
+            if (e.code == 404) emptyList() else throw e
         }
 
     private suspend fun find(place: String): TripEnd {
@@ -225,6 +245,10 @@ class Tfl(
         private val LATITUDES = 51.1..51.95
         private val LONGITUDES = -1.0..0.4
         private const val STATION_MODES = "tube,overground,elizabeth-line,dlr,tram,national-rail"
+
+        /** The ways to travel besides National Rail. */
+        private const val OWN_MODES =
+            "tube,overground,elizabeth-line,dlr,tram,bus,river-bus,cable-car,walking"
 
         private val zone = ZoneId.of("Europe/London")
         private val coordinates = Regex("""-?\d+(\.\d+)?, *-?\d+(\.\d+)?""")

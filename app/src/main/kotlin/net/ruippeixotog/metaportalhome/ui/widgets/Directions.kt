@@ -25,7 +25,6 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.unit.dp
 import java.io.IOException
 import java.time.Instant
-import java.time.temporal.ChronoUnit
 import java.util.Locale
 import kotlinx.coroutines.delay
 import net.ruippeixotog.metaportalhome.core.WidgetConfig
@@ -97,7 +96,6 @@ internal fun DirectionsWidget(w: WidgetConfig.Directions, modifier: Modifier) {
     val places = w.shown(source.places)
     val ways by source.ways.collectAsState()
     val now by rememberNow()
-    val minute = now.toInstant().truncatedTo(ChronoUnit.MINUTES)
     Card(modifier) {
         BoxWithConstraints {
             // Each place needs its name and its lines, and the search a button.
@@ -106,7 +104,7 @@ internal fun DirectionsWidget(w: WidgetConfig.Directions, modifier: Modifier) {
                 places.forEach { place ->
                     WayTo(
                         place,
-                        ways[place]?.next(minute),
+                        ways[place]?.after(now.toInstant())?.journeys?.firstOrNull(),
                         Modifier.weight(1f).fillMaxWidth().press {
                             open(Detail.Directions(w.source, place, place))
                         },
@@ -242,19 +240,19 @@ internal fun DirectionsDetail(d: Detail.Directions) {
     val source = LocalEngine.current.source<DirectionsSource>(d.source)
     var back by remember { mutableStateOf(false) }
     val time = if (back) d.leave else d.arrive
-    var found by remember { mutableStateOf(if (time == null) source.ways.value[d.to] else null) }
+    var found by remember {
+        val known = if (time == null) source.ways.value[d.to]?.after(Instant.now()) else null
+        mutableStateOf(known?.takeIf { it.journeys.isNotEmpty() })
+    }
     var problem by remember { mutableStateOf<String?>(null) }
-    var chosen by remember { mutableIntStateOf(0) }
+    var chosen by remember { mutableStateOf<Journey?>(null) }
     LaunchedEffect(back) {
         problem = null
         untilFound({ problem = it }) {
                 if (back) source.directions(HOME, d.to, time)
                 else source.directions(d.to, HOME, time)
             }
-            ?.let {
-                found = it
-                chosen = 0
-            }
+            ?.let { found = it }
     }
     val place = found?.run { if (back) from else to }
     Column(Modifier.width(980.dp)) {
@@ -285,22 +283,24 @@ internal fun DirectionsDetail(d: Detail.Directions) {
             Box(tall.fillMaxWidth(), Alignment.Center) {
                 Words(problem ?: "Finding the way…", Type.body, soft, lines = 3)
             }
-        else
+        else {
+            val shown = chosen?.takeIf { it in directions.journeys } ?: directions.journeys.first()
             Row(tall, Arrangement.spacedBy(32.dp)) {
                 Column(
                     Modifier.width(400.dp).verticalScroll(rememberScrollState()),
                     Arrangement.spacedBy(8.dp),
                 ) {
-                    directions.journeys.forEachIndexed { i, journey ->
-                        JourneyRow(journey, i == chosen) { chosen = i }
+                    directions.journeys.forEach { journey ->
+                        JourneyRow(journey, journey == shown) { chosen = journey }
                     }
                 }
-                key(directions, chosen) {
+                key(shown) {
                     Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-                        Steps(directions.journeys[chosen])
+                        Steps(shown)
                     }
                 }
             }
+        }
         Words(
             "Powered by TfL Open Data. Places © OpenStreetMap contributors",
             Type.small,
@@ -346,7 +346,7 @@ private fun Steps(journey: Journey) {
                 Alignment.CenterVertically,
             ) {
                 LineBadge(leg)
-                leg.towards?.let { Words("towards $it", Type.body) }
+                leg.towards?.let { Words("towards $it", Type.body, lines = 2) }
             }
             Words(leg.ride, Type.body, soft)
             leg.notices.forEach { Notice(it) }
